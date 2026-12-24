@@ -10,8 +10,8 @@ import time
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-HOOK = os.path.join(ROOT, "adapters", "claude-code", "aimon_hook.py")
-spec = importlib.util.spec_from_file_location("aimon_hook", HOOK)
+HOOK = os.path.join(ROOT, "adapters", "claude-code", "glanceagent_hook.py")
+spec = importlib.util.spec_from_file_location("glanceagent_hook", HOOK)
 hook = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(hook)
 

@@ -7,24 +7,26 @@
 #
 # Each part is removed on its own: a missing tool or an unreadable settings
 # file never keeps the rest in place. What could not be removed is listed at
-# the end, with exit status 1.
+# the end, with exit status 1. An install under the earlier name,
+# ai-activity-monitor, is removed too.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DRY=""
 for a in "$@"; do  # all of them, before anything is touched
   case "$a" in
     --dry-run) DRY=1 ;;
-    -h|--help) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown option $a. Nothing was removed." >&2; exit 2 ;;
   esac
 done
 command -v python3 >/dev/null || { echo "python3 is missing. Install it with your package manager, then run this again. Nothing was removed." >&2; exit 1; }
 
 UUID="glanceagent@mehfooj.dev"
-DATA_DIR="$HOME/.local/share/ai-activity-monitor"
-OC_PLUGIN="${XDG_CONFIG_HOME:-$HOME/.config}/opencode/plugins/ai-activity-monitor.js"
 COMMAND="$HOME/.local/bin/glanceagent"
-SPOOL="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/ai-activity-monitor"
+# Each with its earlier name.
+DATA_DIRS=("$HOME/.local/share/"{glanceagent,ai-activity-monitor})
+OC_PLUGINS=("${XDG_CONFIG_HOME:-$HOME/.config}/opencode/plugins/"{glanceagent,ai-activity-monitor}.js)
+REPORTS=("${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/"{glanceagent,ai-activity-monitor})
 LEFT=()
 run() { if [ -n "$DRY" ]; then echo "[dry run] $*"; else "$@"; fi; }
 attempt() { local what="$1"; shift; run "$@" || LEFT+=("$what"); }
@@ -61,30 +63,44 @@ for pair in "$UUID:glanceagent" "ai-activity-monitor@local:ai-activity-monitor";
   done
 done
 
-if [ -f "$OC_PLUGIN" ]; then attempt "$OC_PLUGIN" rm -f "$OC_PLUGIN"; fi
+for file in "${OC_PLUGINS[@]}"; do
+  if [ -f "$file" ] || [ -L "$file" ]; then attempt "$file" rm -f "$file"; fi
+done
 
 # The settings files the installer changed, the usual one, and the one this
 # terminal names: CLAUDE_CONFIG_DIR may differ from the day of the install.
 CLAUDE_LEFT=""
 while IFS= read -r file; do
   [ -f "$file" ] || continue
-  found=0; grep -qs aimon_hook.py "$file" || found=$?
+  found=0; grep -qsE '(glanceagent|aimon)_hook\.py' "$file" || found=$?
   [ "$found" != 1 ] || continue  # readable, and none of our entries in it
   if [ -n "$DRY" ]; then echo "[dry run] remove our hook entries from $file"
   elif ! python3 "$ROOT/scripts/claude_hooks.py" uninstall "$file"; then LEFT+=("our hook entries in $file"); CLAUDE_LEFT=1
-  elif compgen -G "$file.aimon-backup-*" >/dev/null; then echo "Backups of your settings stay beside it: $file.aimon-backup-*"
+  else
+    for backups in "$file.glanceagent-backup-*" "$file.aimon-backup-*"; do
+      if compgen -G "$backups" >/dev/null; then echo "Backups of your settings stay beside it: $backups"; fi
+    done
   fi
-done < <({ cat "$DATA_DIR/claude-settings" 2>/dev/null || true
+done < <({ cat "${DATA_DIRS[@]/%//claude-settings}" 2>/dev/null || true
            printf '%s\n' "$HOME/.claude/settings.json" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"; } | sort -u)
 
-if [ -d "$SPOOL" ]; then attempt "$SPOOL" rm -rf "$SPOOL"; fi
+for path in "${REPORTS[@]}"; do
+  if [ -d "$path" ] || [ -L "$path" ]; then attempt "$path" rm -rf "$path"; fi
+done
 if [ -n "$CLAUDE_LEFT" ]; then
   # Entries of an earlier version need the hook file to exist, or Claude Code
   # refuses every prompt. Keep it, and keep this command to finish the job.
-  LEFT+=("$DATA_DIR (still needed by those entries)")
+  for dir in "${DATA_DIRS[@]}"; do
+    if [ -d "$dir" ]; then LEFT+=("$dir (still needed by those entries)"); fi
+  done
 else
-  if [ -L "$COMMAND" ] && [[ "$(readlink "$COMMAND")" == "$DATA_DIR/"* ]]; then attempt "$COMMAND" rm -f "$COMMAND"; fi
-  if [ -d "$DATA_DIR" ]; then attempt "$DATA_DIR" rm -rf "$DATA_DIR"; fi
+  if [ -e "${DATA_DIRS[1]}/aimon_hook.py" ]; then
+    echo "If another Claude Code settings folder still names aimon_hook.py, remove those lines, or prompts can be refused there."
+  fi
+  for dir in "${DATA_DIRS[@]}"; do
+    if [ -L "$COMMAND" ] && [[ "$(readlink "$COMMAND")" == "$dir/"* ]]; then attempt "$COMMAND" rm -f "$COMMAND"; fi
+    if [ -d "$dir" ]; then attempt "$dir" rm -rf "$dir"; fi
+  done
 fi
 
 if [ -n "$DRY" ]; then echo "Nothing was changed."; exit 0; fi

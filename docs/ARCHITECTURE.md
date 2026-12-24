@@ -8,15 +8,15 @@ draws the icons, the card and the notifications.
 ## Components
 
 ```
- Claude Code session                OpenCode server (shared, all sessions)
-   hook events (stdin JSON)           event bus (ctx.event.subscribe)
-          |                                     |
- adapters/claude-code/aimon_hook.py   adapters/opencode/ai-activity-monitor.js
-   map to normalized event              map to normalized event
+ Claude Code session                        OpenCode server (shared, all sessions)
+   hook events (stdin JSON)                   event bus (ctx.event.subscribe)
+          |                                             |
+ adapters/claude-code/glanceagent_hook.py   adapters/opencode/glanceagent.js
+   map to normalized event                    map to normalized event
           \                                     /
            \   append one JSON line per change /
             v                                 v
-   $XDG_RUNTIME_DIR/ai-activity-monitor/spool/<provider>--<session>.jsonl
+   $XDG_RUNTIME_DIR/glanceagent/spool/<provider>--<session>.jsonl
                               |
                 Gio.FileMonitor (lib/spool.js)
                               |
@@ -37,8 +37,8 @@ draws the icons, the card and the notifications.
 
 | Layer | Files | Responsibility |
 | --- | --- | --- |
-| Claude Code adapter | `adapters/claude-code/aimon_hook.py` | Map hook payloads to normalized events. Record the agent PID and terminal identity. Redact secrets. Never print, always exit 0. |
-| OpenCode adapter | `adapters/opencode/ai-activity-monitor.js` | Subscribe to the v2 event bus. Ignore streaming deltas. Fold subagent sessions into their root. One writer per server process. |
+| Claude Code adapter | `adapters/claude-code/glanceagent_hook.py` | Map hook payloads to normalized events. Record the agent PID and terminal identity. Redact secrets. Never print, always exit 0. |
+| OpenCode adapter | `adapters/opencode/glanceagent.js` | Subscribe to the v2 event bus. Ignore streaming deltas. Fold subagent sessions into their root. One writer per server process. |
 | Session state store | `lib/core/store.js`, `lib/core/model.js` | Pure reducer from events to session records. Aggregation per provider. Pending prompts are tracked per agent and, where the agent names it, per request. No GObject imports, so Node tests run it unchanged. |
 | Activity manager | `extension.js` | Wires spool, store, liveness, decay, notifications and UI. Owns every timer and signal and releases them in `disable()`. |
 | Notification integration | `lib/core/policy.js`, `lib/core/presence.js`, `lib/notifier.js` | Pure spam policy, a pure "is the user already watching this session" check, and the GNOME MessageTray. One notification per session, replaced in place. |

@@ -37,7 +37,7 @@ class FakeComputer:
         self._tmp = tempfile.TemporaryDirectory()
         self.root = os.path.realpath(self._tmp.name)
         self.home = self.path("home")
-        self.spool = self.path("run", "ai-activity-monitor", "spool")
+        self.spool = self.path("run", "glanceagent", "spool")
         self.proc = self.path("proc")
         for d in (self.home, self.path("bin"), self.path("settings"), self.path("run"), self.proc):
             os.makedirs(d, exist_ok=True)
@@ -64,7 +64,7 @@ class FakeComputer:
 
     @property
     def hook(self):
-        return self.in_home(".local/share/ai-activity-monitor/aimon_hook.py")
+        return self.in_home(".local/share/glanceagent/glanceagent_hook.py")
 
     def command(self, name, text):
         with open(self.path("bin", name), "w") as fh:
@@ -126,9 +126,10 @@ class FakeComputer:
         with open(os.path.join(self.proc, "100", "fdinfo", "7"), "w") as fh:
             fh.write(text)
 
-    def report(self, provider="claude-code", text="{}\n", age=0):
-        os.makedirs(self.spool, exist_ok=True)
-        path = os.path.join(self.spool, f"{provider}--s1.jsonl")
+    def report(self, provider="claude-code", text="{}\n", age=0, folder=None):
+        folder = folder or self.spool
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, f"{provider}--s1.jsonl")
         with open(path, "w") as fh:
             fh.write(text)
         os.utime(path, (time.time() - age,) * 2)

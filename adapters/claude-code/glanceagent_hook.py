@@ -23,7 +23,7 @@ MAX_SPOOL_BYTES = 256 * 1024
 KEEP_LINES = 200
 
 # (pattern, replacement) pairs. Keep in sync with SECRET in
-# adapters/opencode/ai-activity-monitor.js; shared vectors in tests/redaction_vectors.json.
+# adapters/opencode/glanceagent.js; shared vectors in tests/redaction_vectors.json.
 SECRET_PATTERNS = [
     # Bearer first, so "Authorization: Bearer <tok>" cannot leave <tok> behind.
     (re.compile(r"(?i)\bbearer\s+\S+"), "[redacted]"),
@@ -59,7 +59,7 @@ def first_line(value, limit=120):
 
 # Setup steps that open a command without saying what it does: changing
 # folder, shell options, plain assignments, comment lines. Keep in sync with
-# SHELL_SETUP in adapters/opencode/ai-activity-monitor.js; shared vectors in
+# SHELL_SETUP in adapters/opencode/glanceagent.js; shared vectors in
 # tests/command_vectors.json.
 _VALUE = r"""(?:"[^"\n]*"|'[^'\n]*'|[^\s;&|$`(]+)"""
 SHELL_SETUP = re.compile(
@@ -319,7 +319,7 @@ def spool_dir():
     base = os.environ.get("AIMON_SPOOL_DIR")
     if not base:
         runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
-        base = os.path.join(runtime, "ai-activity-monitor", "spool")
+        base = os.path.join(runtime, "glanceagent", "spool")
     os.makedirs(base, mode=0o700, exist_ok=True)
     return base
 
@@ -424,7 +424,7 @@ def main():
         append_line(path, json.dumps(event, separators=(",", ":")) + "\n")
     except Exception as exc:  # never break the agent
         if os.environ.get("AIMON_DEBUG"):
-            print(f"aimon hook error: {exc}", file=sys.stderr)
+            print(f"glanceagent hook error: {exc}", file=sys.stderr)
     return 0
 
 

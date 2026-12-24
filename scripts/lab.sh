@@ -10,7 +10,7 @@
 #
 # Set AIMON_SPOOL_DIR to use another folder (the default is the real spool).
 set -euo pipefail
-SPOOL="${AIMON_SPOOL_DIR:-${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/ai-activity-monitor/spool}"
+SPOOL="${AIMON_SPOOL_DIR:-${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/glanceagent/spool}"
 FILE="$SPOOL/lab--lab1.jsonl"
 
 emit() { # emit KIND [DETAIL]  appends one normalized event line

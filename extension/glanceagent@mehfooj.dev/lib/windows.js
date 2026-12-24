@@ -72,7 +72,7 @@ export function findTerminalWindow(session) {
 const DEBUG = Boolean(GLib.getenv('AIMON_DEBUG'));
 function debug(msg) {
     if (DEBUG)
-        console.log(`[ai-activity-monitor] ${msg}`);
+        console.log(`[glanceagent] ${msg}`);
 }
 
 // Score how well the window title (the active tab's title) matches the
@@ -169,7 +169,7 @@ export function focusTerminal(session) {
                 return;
             }
         }
-    })().catch(e => console.warn(`[ai-activity-monitor] tab select failed: ${e.message}`));
+    })().catch(e => console.warn(`[glanceagent] tab select failed: ${e.message}`));
     return true;
 }
 
@@ -185,7 +185,7 @@ export function openTerminal(session, commandTemplate) {
         Shell.util_spawn_async(dir, argv, env, GLib.SpawnFlags.SEARCH_PATH | GLib.SpawnFlags.DO_NOT_REAP_CHILD);
         return true;
     } catch (e) {
-        console.warn(`[ai-activity-monitor] open terminal failed: ${e.message}`);
+        console.warn(`[glanceagent] open terminal failed: ${e.message}`);
         return false;
     }
 }

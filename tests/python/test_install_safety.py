@@ -17,7 +17,7 @@ class InstallSafetyTests(unittest.TestCase):
         self.pc.write_json(self.settings, USER_SETTINGS)
         os.makedirs(self.pc.in_home(".config/opencode"))
         self.command = self.pc.in_home(".local/bin/glanceagent")
-        self.plugin = self.pc.in_home(".config/opencode/plugins/ai-activity-monitor.js")
+        self.plugin = self.pc.in_home(".config/opencode/plugins/glanceagent.js")
 
     def install(self, *args, **env):
         r = self.pc.run("install", *args, **env)
@@ -137,7 +137,7 @@ class InstallSafetyTests(unittest.TestCase):
         r = subprocess.run([os.path.join(link, ".local/bin/glanceagent"), "install"], env={**self.pc.env, "HOME": link}, capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.installed("--help").returncode, 0)
-        self.assertTrue(os.path.exists(self.pc.in_home(".local/share/ai-activity-monitor/app/scripts/install.sh")))
+        self.assertTrue(os.path.exists(self.pc.in_home(".local/share/glanceagent/app/scripts/install.sh")))
 
     def test_failed_copy_keeps_the_working_version(self):
         self.install()
