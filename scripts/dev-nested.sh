@@ -11,6 +11,9 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 UUID="glanceagent@mehfooj.dev"
 DEV="${AIMON_DEV_DIR:-${XDG_RUNTIME_DIR}/aimon-dev}"
 SIZE="${1:-1600x900}"
+# Further sizes add monitors to the right (headless only): dev-nested.sh 1600x900 1280x720
+MONITORS=""
+for size in "$SIZE" "${@:2}"; do MONITORS+=" --virtual-monitor $size"; done
 # AIMON_HEADLESS=1 runs on a virtual monitor with no window on the host screen.
 MODE="${AIMON_HEADLESS:+headless}"
 # AIMON_VERSION_CHECK=1 keeps GNOME's shell-version check on, so a version
@@ -53,7 +56,7 @@ dconf write /org/gnome/shell/disabled-extensions "['ding@rastersoft.com']"
 dconf write /org/gnome/desktop/interface/enable-animations true
 dconf write /org/gnome/shell/welcome-dialog-last-shown-version "'99'"
 if [ "$MODE" = headless ]; then
-  exec gnome-shell --headless --wayland --no-x11 --virtual-monitor $SIZE $SHELL_MODE
+  exec gnome-shell --headless --wayland --no-x11$MONITORS $SHELL_MODE
 fi
 # GNOME 49 replaced --nested with --devkit (a window on the current desktop).
 NESTED_FLAG="--nested"

@@ -10,6 +10,7 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {State, STATE_LABEL, formatAgo, formatDuration} from '../core/model.js';
+import {fitInside, monitorAt} from '../core/screens.js';
 import {providerInfo} from '../providers.js';
 import {boxLayout} from './compat.js';
 
@@ -206,21 +207,22 @@ export class PreviewCard {
         this.actor.height = -1;
         const [, natH] = this.actor.get_preferred_height(WIDTH);
         this.actor.height = natH;
-        const sw = global.stage.width, sh = global.stage.height;
         const [, ah] = this._anchor.get_transformed_size();
+        const monitor = monitorAt(Main.layoutManager.monitors, ax + aw / 2, ay + ah / 2);
+        if (!monitor)
+            return;
         let x, y;
-        if (ay < Main.panel.height + 4) {
+        const [, panelY] = Main.panel.get_transformed_position();
+        if (ay >= panelY && ay < panelY + Main.panel.height + 4) {
             // Top bar icon: drop down below it.
             x = ax + aw / 2 - WIDTH / 2;
             y = ay + ah + GAP;
         } else {
             // Desktop tile: open towards the side with more room.
-            x = ax + aw / 2 > sw / 2 ? ax - WIDTH - GAP : ax + aw + GAP;
+            x = ax + aw / 2 > monitor.x + monitor.width / 2 ? ax - WIDTH - GAP : ax + aw + GAP;
             y = ay - 4;
         }
-        x = Math.max(4, Math.min(x, sw - WIDTH - 4));
-        y = Math.max(4, Math.min(y, sh - natH - 4));
-        this.actor.set_position(Math.round(x), Math.round(y));
+        this.actor.set_position(...fitInside(monitor, x, y, WIDTH, natH, 4));
     }
 
     render(agg, opts = this._opts) {

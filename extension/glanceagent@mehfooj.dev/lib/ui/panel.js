@@ -10,6 +10,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 
 import {motionFor} from '../core/attention.js';
+import {fitInside, monitorAt} from '../core/screens.js';
 import {State} from '../core/model.js';
 import {providerInfo} from '../providers.js';
 import {hoverPhrase} from './indicators.js';
@@ -127,8 +128,10 @@ class PanelIcon {
         const [x, y] = this.button.get_transformed_position();
         const [w, h] = this.button.get_transformed_size();
         const [, tw] = actor.get_preferred_width(-1);
-        const tx = Math.max(4, Math.min(x + w / 2 - tw / 2, global.stage.width - tw - 4));
-        actor.set_position(Math.round(tx), Math.round(y + h + 6));
+        const [, th] = actor.get_preferred_height(-1);
+        const monitor = monitorAt(Main.layoutManager.monitors, x + w / 2, y + h / 2);
+        if (monitor)
+            actor.set_position(...fitInside(monitor, x + w / 2 - tw / 2, y + h + 6, tw, th, 4));
     }
 
     _syncTooltip() {

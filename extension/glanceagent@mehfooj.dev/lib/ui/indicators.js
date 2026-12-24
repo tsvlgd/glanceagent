@@ -11,9 +11,21 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {motionFor} from '../core/attention.js';
 import {State, STATE_LABEL} from '../core/model.js';
 import {isParked} from '../core/roaming.js';
+import {fitInside, monitorAt} from '../core/screens.js';
 import {providerInfo} from '../providers.js';
 import {Motion, SAYINGS, popIn, popOut} from './motion.js';
 import {boxLayout} from './compat.js';
+
+// The monitor a tile at x, y is on (the primary one while none is known).
+function monitorOf(x, y, size) {
+    return monitorAt(Main.layoutManager.monitors, x + size / 2, y + size / 2) ??
+        {x: 0, y: 0, width: global.stage.width, height: global.stage.height};
+}
+
+// The top bar covers the first pixels of the primary monitor.
+function topOf(monitor) {
+    return monitor.y + (monitor.index === Main.layoutManager.primaryIndex ? Main.panel.height : 0);
+}
 
 const DRAG_THRESHOLD = 6;
 const DOUBLE_CLICK_MS = 400;
@@ -156,9 +168,9 @@ class ProviderTile {
         const [w] = this.button.get_size();
         const [, bw] = this.bubble.get_preferred_width(-1);
         const [, bh] = this.bubble.get_preferred_height(-1);
-        const bx = Math.max(4, Math.min(x + w / 2 - bw / 2, global.stage.width - bw - 4));
-        const by = Math.max(Main.panel.height + 2, y - bh - 6);
-        this.bubble.set_position(Math.round(bx), Math.round(by));
+        const monitor = monitorOf(x, y, w);
+        const [bx, by] = fitInside(monitor, x + w / 2 - bw / 2, y - bh - 6, bw, bh, 4);
+        this.bubble.set_position(bx, Math.max(topOf(monitor) + 2, by));
     }
 
     get position() {
@@ -238,12 +250,11 @@ class ProviderTile {
         const [w, h] = this.button.get_transformed_size();
         const [, tw] = this.tooltip.get_preferred_width(-1);
         const [, th] = this.tooltip.get_preferred_height(-1);
-        let tx = x + w / 2 - tw / 2;
+        const monitor = monitorOf(x, y, w);
         let ty = y + h + 8;
-        if (ty + th > global.stage.height - 4)
+        if (ty + th > monitor.y + monitor.height - 4)
             ty = y - th - 8;
-        tx = Math.max(4, Math.min(tx, global.stage.width - tw - 4));
-        this.tooltip.set_position(Math.round(tx), Math.round(ty));
+        this.tooltip.set_position(...fitInside(monitor, x + w / 2 - tw / 2, ty, tw, th, 4));
     }
 
     get bouncing() {
@@ -429,9 +440,11 @@ export class EdgeIndicators {
                 v.y += ((ty - fy) / d) * 120 * dt;
             }
         }
-        const minX = 8, minY = Main.panel.height + 10;
-        const maxX = global.stage.width - size - 24, maxY = global.stage.height - size - 12;
         for (const t of tiles) {
+            // Each tile roams on the monitor it is on.
+            const m = monitorOf(...t.position, size);
+            const minX = m.x + 8, minY = topOf(m) + 10;
+            const maxX = m.x + m.width - size - 24, maxY = m.y + m.height - size - 12;
             // Wander: a small random turn now and then.
             if (Math.random() < dt * 0.4) {
                 const turn = (Math.random() - 0.5) * 1.2;
@@ -572,12 +585,12 @@ export class EdgeIndicators {
         return Clutter.EVENT_STOP;
     }
 
-    // Anywhere on screen, but always fully visible.
+    // Anywhere, but always fully visible on one monitor. A spot on a monitor
+    // that was unplugged moves to the nearest one, and back when it returns.
     _clamp(tile, x, y) {
         const [w, h] = tile.wrapper.get_size();
-        const maxX = global.stage.width - Math.max(w, this._config.size);
-        const maxY = global.stage.height - Math.max(h, this._config.size);
-        return [Math.round(Math.max(0, Math.min(x, maxX))), Math.round(Math.max(0, Math.min(y, maxY)))];
+        const {size} = this._config;
+        return fitInside(monitorOf(x, y, size), x, y, Math.max(w, size), Math.max(h, size));
     }
 
     // Saved tiles go to their saved spot; the others stack at the edge.
