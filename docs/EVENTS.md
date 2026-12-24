@@ -1,7 +1,7 @@
 # Normalized event schema (v1)
 
 Every adapter appends one JSON object per line to
-`$XDG_RUNTIME_DIR/ai-activity-monitor/spool/<provider>--<session>.jsonl`
+`$XDG_RUNTIME_DIR/glanceagent/spool/<provider>--<session>.jsonl`
 (override with `AIMON_SPOOL_DIR`). The extension validates every line in
 `parseEvent()` (`lib/core/model.js`) and drops anything malformed.
 

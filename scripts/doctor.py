@@ -36,7 +36,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = os.path.expanduser("~")
 CONFIG_HOME = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
 CLAUDE_DIR = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(HOME, ".claude")
-PLUGIN = os.path.join(CONFIG_HOME, "opencode", "plugins", "ai-activity-monitor.js")
+PLUGIN = os.path.join(CONFIG_HOME, "opencode", "plugins", "glanceagent.js")
+OLD_NAME = "ai-activity-monitor"  # what everything on disk was called before
 # GNOME Shell's ExtensionState values.
 ACTIVE, INACTIVE, ERROR, OUT_OF_DATE = 1, 2, 3, 4
 RELOGIN = "Log out and back in."
@@ -110,7 +111,25 @@ def spool_dir():
     if base:
         return base
     runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
-    return os.path.join(runtime, "ai-activity-monitor", "spool")
+    return os.path.join(runtime, "glanceagent", "spool")
+
+
+def installed_under_old_name():
+    """Is any part still under the earlier name?
+
+    The old hook file alone does not count: a stand in stays there after a move.
+    """
+    data = os.path.join(HOME, ".local", "share", OLD_NAME)
+    parts = (os.path.join(data, "app"), os.path.join(data, "claude-settings"),
+             os.path.join(os.path.dirname(PLUGIN), f"{OLD_NAME}.js"),
+             os.path.join(HOME, ".local", "share", "gnome-shell", "extensions", f"{OLD_NAME}@local"))
+    settings = [os.path.join(CLAUDE_DIR, "settings.json")]
+    try:
+        with open(os.path.join(HOME, ".local", "share", "glanceagent", "claude-settings"), encoding="utf-8") as fh:
+            settings += fh.read().splitlines()
+    except OSError:
+        pass
+    return any(map(os.path.lexists, parts)) or any(map(claude_hooks.outdated, settings))
 
 
 def check_gnome(report, supported):
@@ -249,7 +268,7 @@ def hook_files(command):
         words = shlex.split(command)
     except ValueError:
         return []
-    return [w for w in words if w.endswith(claude_hooks.MARKER)]
+    return [w for w in words if w.endswith((claude_hooks.HOOK, claude_hooks.OLD_HOOK))]
 
 
 def check_claude(report):
@@ -410,6 +429,12 @@ def diagnose():
             pass
     check_desktop(report)
     check_gnome(report, (installed or shipped).get("shell-version", []))
+    if installed_under_old_name():
+        # The parts look for each other under the new name: one cause, one line.
+        report.add("earlier-name", "broken", f"GlanceAgent is installed under its earlier name, {OLD_NAME}, or was only partly moved from it.",
+                   f"Move it: {CMD} install")
+        collect_versions(report, installed)
+        return report
     running = check_extension(report, answer, ext_dir, in_place, installed)
     claude, hook_since = check_claude(report)
     opencode, plugin_since = check_opencode(report)

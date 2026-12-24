@@ -34,6 +34,22 @@ small icons in the GNOME top bar: working, waiting for you, or done.
 
 It needs no root. You can delete the folder afterwards.
 
+## Upgrade from ai-activity-monitor
+
+GlanceAgent used that name on disk before. `./glanceagent install` moves such an
+install over: the hook entries in every Claude Code settings file it had
+changed, the OpenCode plugin, the tools and the reports. Your own hooks and files
+stay as they are.
+
+Agents that are open during the upgrade keep working, and you keep seeing them.
+For them one small file stays, `~/.local/share/ai-activity-monitor/aimon_hook.py`.
+It passes events on to the new hook, and `glanceagent uninstall` removes it.
+
+If you connected Claude Code in another settings folder and it was not moved, run
+`CLAUDE_CONFIG_DIR=<folder> glanceagent install --claude`.
+
+If the upgrade was interrupted, run it again.
+
 ## Turn it on and off
 
 Use Extension Manager or the Extensions app, like any other extension. Its
@@ -55,8 +71,8 @@ an [issue](https://github.com/tsvlgd/glanceagent/issues).
 | --- | --- |
 | `~/.local/share/gnome-shell/extensions/glanceagent@mehfooj.dev` | The extension |
 | `~/.claude/settings.json` | 11 hook entries. Your own hooks stay, and a backup is saved beside the file first |
-| `~/.config/opencode/plugins/ai-activity-monitor.js` | The OpenCode plugin |
-| `~/.local/share/ai-activity-monitor` | The Claude Code hook and a copy of these tools |
+| `~/.config/opencode/plugins/glanceagent.js` | The OpenCode plugin |
+| `~/.local/share/glanceagent` | The Claude Code hook and a copy of these tools |
 | `~/.local/bin/glanceagent` | The command |
 | GNOME's list of extensions | GlanceAgent is added and switched on |
 
@@ -69,7 +85,8 @@ in memory and are gone when you log out.
 ~/.local/bin/glanceagent uninstall
 ```
 
-The backups of your Claude Code settings (`settings.json.aimon-backup-*`) stay.
+The backups of your Claude Code settings (`settings.json.glanceagent-backup-*`,
+earlier `settings.json.aimon-backup-*`) stay.
 
 ## Known limits
 

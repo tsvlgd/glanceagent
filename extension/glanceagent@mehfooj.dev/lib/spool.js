@@ -11,7 +11,7 @@ export function defaultSpoolDir() {
     const override = GLib.getenv('AIMON_SPOOL_DIR');
     if (override)
         return override;
-    return GLib.build_filenamev([GLib.get_user_runtime_dir(), 'ai-activity-monitor', 'spool']);
+    return GLib.build_filenamev([GLib.get_user_runtime_dir(), 'glanceagent', 'spool']);
 }
 
 export class SpoolWatcher {
