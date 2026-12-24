@@ -134,4 +134,5 @@ counts as seeing it and withdraws its notification. Every unsure case notifies.
 The rule is `isWatching` in the pure `lib/core/presence.js`; `focusInfo` in
 `lib/windows.js` describes the focused window.
 
-The event format is described in [EVENTS.md](EVENTS.md).
+The event format is described in [EVENTS.md](EVENTS.md), the rules for an adapter
+in [ADAPTERS.md](ADAPTERS.md).

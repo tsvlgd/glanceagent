@@ -64,6 +64,7 @@ and paste the output.
 
 [Install guide](docs/INSTALL.md) ·
 [How it works](docs/ARCHITECTURE.md) ·
+[Connect an agent](docs/ADAPTERS.md) ·
 [Contributing](CONTRIBUTING.md)
 
 GPL-2.0-or-later. Claude and OpenCode are trademarks of their owners, and their

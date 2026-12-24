@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -119,6 +120,24 @@ class EndToEndProcessTests(unittest.TestCase):
             line = json.loads(open(os.path.join(spool, files[0])).read().strip())
             self.assertEqual(line["kind"], "session_start")
             self.assertEqual(line["v"], 1)
+
+    def test_a_stuck_lock_cannot_hold_up_the_agent(self):
+        with tempfile.TemporaryDirectory() as d:
+            lock = os.path.join(d, "claude-code--s-1.jsonl.lock")
+            holder = subprocess.Popen([sys.executable, "-c",
+                "import fcntl,sys,time; f=open(sys.argv[1],'w'); fcntl.flock(f,fcntl.LOCK_EX); print('held',flush=True); time.sleep(60)", lock],
+                stdout=subprocess.PIPE, text=True)
+            try:
+                self.assertEqual(holder.stdout.readline().strip(), "held")
+                started = time.monotonic()
+                r = self.run_hook(p("Stop"), d)
+                self.assertLess(time.monotonic() - started, 3)
+                self.assertEqual((r.returncode, r.stdout), (0, ""))
+                with open(lock[:-5]) as fh:
+                    self.assertEqual(json.loads(fh.read())["kind"], "turn_complete")
+            finally:
+                holder.kill()
+                holder.communicate()
 
     def test_garbage_input_never_fails(self):
         with tempfile.TemporaryDirectory() as d:

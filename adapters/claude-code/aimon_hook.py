@@ -328,6 +328,24 @@ def safe_name(session):
     return re.sub(r"[^A-Za-z0-9_.-]", "_", session)[:96]
 
 
+# Claude Code waits for the hook, so a lock that is never released must not hold
+# it up. A write takes well under a millisecond; this allows for a long queue.
+LOCK_SECONDS = 0.5
+
+
+def take_lock(fd, seconds=LOCK_SECONDS):
+    """True when the lock was taken in time."""
+    end = time.monotonic() + seconds
+    while True:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return True
+        except OSError:
+            if time.monotonic() >= end:
+                return False
+            time.sleep(0.005)
+
+
 def append_line(path, line):
     """Append one line; compact when the file grows large.
 
@@ -335,17 +353,20 @@ def append_line(path, line):
     data file is opened only after the lock is held. Locking the data file
     itself is unsafe: compaction replaces it, so a writer waiting on the old
     inode would append to a deleted file.
+
+    Without the lock the line is still appended, but nothing is compacted: a
+    line lost to a compaction at that moment is better than a stuck agent.
     """
     lock_fd = os.open(f"{path}.lock", os.O_WRONLY | os.O_CREAT, 0o600)
     try:
-        fcntl.flock(lock_fd, fcntl.LOCK_EX)
+        locked = take_lock(lock_fd)
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
         try:
             os.write(fd, line.encode("utf-8"))
             size = os.fstat(fd).st_size
         finally:
             os.close(fd)
-        if size > MAX_SPOOL_BYTES:
+        if locked and size > MAX_SPOOL_BYTES:
             with open(path, "r", encoding="utf-8", errors="replace") as fh:
                 lines = fh.readlines()
             tmp = f"{path}.tmp{os.getpid()}"
