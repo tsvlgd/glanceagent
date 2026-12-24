@@ -5,7 +5,12 @@ name: Tests
 #   quick    unit, contract and lint checks, on every pull request;
 #            then builds the files a user would download
 #   distros  installs that release file in six distro containers (GNOME 46 to
-#            51) and checks it end to end, when the change can affect it
+#            51) and checks it end to end, when the change can affect it,
+#            every night (a new GNOME on Arch shows up within a day) and for a
+#            version tag
+#   passed   one result for both, which a merge into main requires
+#   release  for a version tag such as v0.2.0: a draft release with the tested
+#            files. A person publishes it.
 #
 # Both run the same commands a developer runs by hand: npm test and
 # scripts/container-test.sh. Each distro gets its own machine, thrown away
@@ -16,6 +21,9 @@ on:
   pull_request:
   push:
     branches: [main]
+    tags: ['v*']
+  schedule:
+    - cron: '17 2 * * *'
   workflow_dispatch:
 
 permissions:
@@ -41,9 +49,12 @@ jobs:
           node-version: 24
       - name: Tools the installer tests use
         run: sudo apt-get update -q && sudo apt-get install -qy --no-install-recommends libglib2.0-bin dconf-cli dbus gnome-shell-common
+      - run: npm ci
       - run: npm test
-      - run: npx --yes eslint@10.13.0 extension adapters tests
-      - run: python3 scripts/build_release.py --out dist && cat dist/SHA256SUMS
+      - run: npm run lint
+      - run: python3 scripts/build_release.py --out dist ${TAG:+--tag "$TAG"} && cat dist/SHA256SUMS
+        env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
       - uses: actions/upload-artifact@v4
         with:
           name: release
@@ -53,10 +64,11 @@ jobs:
         name: Does this change need the distro check
         env:
           EVENT: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           shell=false
-          if [ "$EVENT" = workflow_dispatch ]; then
+          if [ "$EVENT" = workflow_dispatch ] || [ "$EVENT" = schedule ] || [ "$REF_TYPE" = tag ]; then
             shell=true
           elif [ "$EVENT" = pull_request ]; then
             files="$(git diff --name-only "$BASE"...HEAD)"
@@ -96,3 +108,33 @@ jobs:
           path: ci/out/${{ matrix.distro }}/
           if-no-files-found: ignore
           retention-days: 7
+
+  passed:
+    needs: [quick, distros]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - run: '[ "$QUICK" = success ] && { [ "$DISTROS" = success ] || [ "$DISTROS" = skipped ]; }'
+        env:
+          QUICK: ${{ needs.quick.result }}
+          DISTROS: ${{ needs.distros.result }}
+
+  release:
+    needs: [passed, distros]
+    if: github.ref_type == 'tag' && needs.passed.result == 'success' && needs.distros.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: dist
+      - run: cd dist && sha256sum -c SHA256SUMS
+      - run: gh release create "$TAG" dist/* --repo "$REPO" --verify-tag --draft --prerelease --generate-notes --title "GlanceAgent ${TAG#v}"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
