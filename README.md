@@ -1,0 +1,70 @@
+# GlanceAgent
+
+See what Claude Code and OpenCode are doing, right in your GNOME top bar.
+
+![GlanceAgent in the top bar, with a card that shows an agent waiting for approval](docs/glanceagent.png)
+
+* **Working:** the icon moves gently.
+* **Needs you:** the icon hops and says "need you!" when an agent asks for
+  approval or has a question.
+* **Done or failed:** the icon tells you, so you can stop checking the terminal.
+
+The icons also live on your empty desktop. You can switch either place off in the
+settings.
+
+Click an icon to see what the agent is doing and jump to its terminal. You get
+no notification for a session you are already looking at.
+
+## Install
+
+You need GNOME 46 to 51 on Wayland, Python 3.9 or newer, and Claude Code or
+OpenCode 2.
+
+```bash
+git clone https://github.com/tsvlgd/glanceagent.git
+cd glanceagent
+./glanceagent install
+```
+
+Log out and back in, then send your agent a message. Its icon appears in the top
+bar. If OpenCode was already running, restart it once.
+
+No root needed. Add `--dry-run` to see every change first. Turn it on and off in
+Extension Manager like any other extension.
+
+## Something not working?
+
+```bash
+~/.local/bin/glanceagent doctor
+```
+
+It checks each part and tells you how to fix what is broken. It never shows your
+prompts. Still stuck? [Open an issue](https://github.com/tsvlgd/glanceagent/issues)
+and paste the output.
+
+## Remove it
+
+```bash
+~/.local/bin/glanceagent uninstall
+```
+
+## Good to know
+
+* It is in active development. It is used every day on Ubuntu 24.04 with GNOME 46.
+  Automatic checks also pass on Ubuntu 26.04, Debian 13, Fedora 43 and 45, and
+  Arch. GNOME 47 is not tested.
+* Everything stays on your computer. Nothing is sent anywhere.
+* An approval can go unnoticed while a window is fullscreen or Do Not Disturb is
+  on.
+* "Open in Terminal" finds the right tab in GNOME Terminal. In other terminals it
+  brings the window forward.
+* With several monitors, the icons are on the main one.
+
+## More
+
+[Install guide](docs/INSTALL.md) ·
+[How it works](docs/ARCHITECTURE.md) ·
+[Contributing](CONTRIBUTING.md)
+
+GPL-2.0-or-later. Claude and OpenCode are trademarks of their owners, and their
+logos are not covered by the licence. GlanceAgent is not affiliated with them.

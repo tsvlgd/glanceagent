@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# GlanceAgent: see what your coding agents are doing from the GNOME top bar.
+#
+#   glanceagent install     set it up for you (no root, nothing system wide)
+#   glanceagent doctor      check every link and say how to fix a broken one
+#   glanceagent uninstall   remove it again
+#
+# Add --dry-run to install or uninstall to see what would change first.
+set -euo pipefail
+ROOT="$(dirname "$(readlink -f "$0")")"
+# How this command was called, so messages can show something that works.
+if [ "$(readlink -f "$(command -v glanceagent 2>/dev/null || true)")" = "$ROOT/glanceagent" ]; then
+  export GLANCEAGENT_CMD=glanceagent
+else
+  export GLANCEAGENT_CMD="$0"
+fi
+action="${1:-}"; [ $# -gt 0 ] && shift
+case "$action" in
+  install)
+    pick=""
+    for a in "$@"; do case "$a" in --extension|--claude|--opencode|--all) pick=1 ;; esac; done
+    [ -n "$pick" ] || set -- --auto "$@"
+    exec "$ROOT/scripts/install.sh" "$@" ;;
+  doctor)
+    command -v python3 >/dev/null || { echo "python3 is missing. Install it with your package manager, then run this again." >&2; exit 1; }
+    exec python3 "$ROOT/scripts/doctor.py" "$@" ;;
+  uninstall) exec "$ROOT/scripts/uninstall.sh" "$@" ;;
+  ""|-h|--help|help) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//' ;;
+  *) echo "Unknown command: $action. Try: $GLANCEAGENT_CMD --help" >&2; exit 2 ;;
+esac

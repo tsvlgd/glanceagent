@@ -1,0 +1,202 @@
+#!/usr/bin/env python3
+"""Add or remove GlanceAgent hook entries in a Claude Code settings file.
+
+  claude_hooks.py check     <settings.json>
+  claude_hooks.py install   <settings.json> <hook_script> [--dry-run]
+  claude_hooks.py uninstall <settings.json> [--dry-run]
+  claude_hooks.py status    <settings.json>
+
+Only hooks whose command contains MARKER are ever added or removed; every
+other hook and setting keeps its meaning (the file is written again with 2
+space indentation). A timestamped backup is written before any change, and
+nothing is written when nothing changes. "check" says whether install would
+succeed, without changing anything.
+"""
+
+import json
+import os
+import shlex
+import shutil
+import sys
+import time
+
+MARKER = "aimon_hook.py"
+EVENTS = [
+    "SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure",
+    "PermissionRequest", "Notification", "Stop", "StopFailure", "PreCompact", "SessionEnd",
+]
+TOOL_EVENTS = {"PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest"}
+
+
+def load(path):
+    if not os.path.exists(path):
+        return {}
+    with open(path, encoding="utf-8") as fh:
+        text = fh.read()
+    return json.loads(text) if text.strip() else {}
+
+
+def is_ours(hook):
+    return isinstance(hook, dict) and MARKER in str(hook.get("command", ""))
+
+
+def problem(settings):
+    """Why these settings cannot be edited safely, or None."""
+    if not isinstance(settings, dict):
+        return "it does not hold a settings object"
+    hooks = settings.get("hooks")
+    if hooks is None:
+        return None
+    if not isinstance(hooks, dict):
+        return 'its "hooks" entry is not an object'
+    for event, groups in hooks.items():
+        if not isinstance(groups, list) or not all(isinstance(g, dict) and isinstance(g.get("hooks", []), list) for g in groups):
+            return f'its "{event}" hooks are not in the form Claude Code uses'
+    return None
+
+
+def registered(settings):
+    """{event: [command, ...]} of our hooks."""
+    found = {}
+    for event, groups in (settings.get("hooks") or {}).items():
+        commands = [h["command"] for g in groups for h in g.get("hooks", []) if is_ours(h)]
+        if commands:
+            found[event] = commands
+    return found
+
+
+def strip(settings):
+    """Remove our hooks, one by one: a user's hook in the same group stays."""
+    hooks = settings.get("hooks")
+    if not hooks:
+        return settings, 0
+    removed = 0
+    for event in list(hooks):
+        kept, touched = [], 0
+        for group in hooks[event]:
+            theirs = [h for h in group.get("hooks", []) if not is_ours(h)]
+            ours = len(group.get("hooks", [])) - len(theirs)
+            touched += ours
+            if not ours:
+                kept.append(group)
+            elif theirs:
+                kept.append({**group, "hooks": theirs})
+        removed += touched
+        if touched:
+            hooks[event] = kept
+            if not kept:
+                del hooks[event]
+    if removed and not hooks:
+        del settings["hooks"]
+    return settings, removed
+
+
+def command_for(hook_script):
+    """Claude Code treats a hook that cannot start as "block this prompt".
+
+    python3 exits with that status when the file is gone, so look first: a
+    leftover entry must never get in the way of the agent.
+    """
+    path = shlex.quote(hook_script)
+    return f"[ ! -f {path} ] || python3 {path}"
+
+
+def add(settings, hook_script):
+    settings, _ = strip(settings)
+    if settings.get("hooks") is None:
+        settings["hooks"] = {}
+    command = {"type": "command", "command": command_for(hook_script), "timeout": 5}
+    for event in EVENTS:
+        group = {"hooks": [dict(command)]}
+        if event in TOOL_EVENTS:
+            group = {"matcher": "*", "hooks": [dict(command)]}
+        settings["hooks"].setdefault(event, []).append(group)
+    return settings
+
+
+def write_private(path, data, like=None):
+    """Create path readable by the owner only, then give it the mode of like."""
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+        if like:
+            shutil.copymode(like, path)
+    except OSError:
+        os.unlink(path)
+        raise
+
+
+def write(path, settings):
+    path = os.path.realpath(path)  # a settings file linked from a dotfiles folder stays a link
+    old = path if os.path.exists(path) else None
+    if old:
+        with open(path, "rb") as fh:
+            data = fh.read()
+        base = f"{path}.aimon-backup-{time.strftime('%Y%m%d-%H%M%S')}"
+        backup, n = base, 1
+        while os.path.exists(backup):  # never overwrite an earlier backup
+            backup = f"{base}.{n}"
+            n += 1
+        write_private(backup, data, like=path)
+        print(f"backup: {backup}")
+    tmp = f"{path}.aimon-tmp"
+    if os.path.lexists(tmp):
+        os.unlink(tmp)
+    write_private(tmp, (json.dumps(settings, indent=2, ensure_ascii=False) + "\n").encode("utf-8"), like=old)
+    os.replace(tmp, path)
+
+
+def not_writable(path):
+    folder = os.path.dirname(os.path.realpath(path))
+    while not os.path.exists(folder):
+        folder = os.path.dirname(folder)
+    return None if os.access(folder, os.W_OK | os.X_OK) else f"the folder {folder} cannot be written to"
+
+
+def main(argv):
+    if len(argv) < 3 or argv[1] not in ("check", "install", "uninstall", "status") or (argv[1] == "install" and len(argv) < 4):
+        print(__doc__)
+        return 2
+    action, path = argv[1], argv[2]
+    dry = "--dry-run" in argv
+    note = " (dry run)" if dry else ""
+    try:
+        settings = load(path)
+        reason = problem(settings)
+        if not reason and action != "status" and not dry:
+            reason = not_writable(path)
+    except ValueError as exc:
+        reason = f"it is not valid JSON: {exc}"
+    except OSError as exc:
+        reason = exc.strerror or str(exc)
+    if reason:
+        print(f"Claude Code's settings file cannot be changed: {path} ({reason}).", file=sys.stderr)
+        return 1
+    if action == "check":
+        return 0
+    if action == "status":
+        print(f"{sum(map(len, registered(settings).values()))} GlanceAgent hook entries in {path}")
+        return 0
+    before = json.dumps(settings)
+    try:
+        if action == "install":
+            settings = add(settings, argv[3])
+            if dry:
+                print(json.dumps(settings["hooks"], indent=2, ensure_ascii=False))
+            elif json.dumps(settings) != before:
+                write(path, settings)
+            print(f"installed {len(EVENTS)} hook events into {path}{note}")
+        else:
+            settings, removed = strip(settings)
+            if removed and not dry:
+                write(path, settings)
+            print(f"removed {removed} hook entries from {path}{note}")
+    except OSError as exc:
+        print(f"Claude Code's settings file could not be written: {path} ({exc.strerror or exc}).", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

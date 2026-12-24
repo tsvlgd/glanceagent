@@ -1,0 +1,12 @@
+{
+  "name": "glanceagent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "GNOME Shell top bar icons and desktop tiles that show Claude Code and OpenCode session activity",
+  "scripts": {
+    "test": "node --test 'tests/unit/*.test.js' 'tests/integration/*.test.js' && python3 -m unittest discover -s tests/python -t . -q",
+    "lint": "eslint extension adapters tests"
+  },
+  "license": "GPL-2.0-or-later"
+}

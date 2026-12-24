@@ -1,0 +1,339 @@
+# End to end check of "quiet while watching" in the headless nested shell.
+#
+#   W="$XDG_RUNTIME_DIR/aimon-dev/e2e"; mkdir -p -m 700 "$W/spool"
+#   AIMON_HEADLESS=1 AIMON_SPOOL_DIR="$W/spool" scripts/dev-nested.sh 1600x900 &
+#   python3 -I tests/e2e/presence_e2e.py <nested wayland display, e.g. wayland-1>
+#
+# The nested shell prints "Using Wayland display name '...'" on start. Two
+# GTK test windows stand in for a terminal (two Claude tabs) and an editor.
+import json, os, shutil, subprocess, sys, time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+HERE = os.path.dirname(os.path.abspath(__file__))
+WORK = os.environ.get("AIMON_E2E_DIR") or os.path.join(os.environ["XDG_RUNTIME_DIR"], "aimon-dev", "e2e")
+SPOOL = os.environ.get("AIMON_SPOOL_DIR") or os.path.join(WORK, "spool")
+STATE = os.path.join(WORK, "state")
+os.makedirs(SPOOL, mode=0o700, exist_ok=True)
+os.makedirs(STATE, exist_ok=True)
+NESTED = sys.argv[1]
+STAR, SPIN = "✳", "◐"
+T1, T2 = "Fix the login page", "Add dark mode"
+failures = []
+
+def gtk_python():
+    # The first python3 on PATH may be a pyenv or venv one without the GTK
+    # bindings; the test windows then die at start, far from any clear error.
+    for py in (sys.executable, "/usr/bin/python3"):
+        if subprocess.run([py, "-I", "-c", "import gi"], capture_output=True).returncode == 0:
+            return py
+    sys.exit("no python3 with GTK bindings (python3-gi): the test windows cannot start")
+
+PYTHON = gtk_python()
+
+def ctl(*args):
+    out = subprocess.run([f"{ROOT}/scripts/devctl.sh", *args], capture_output=True, text=True, timeout=10).stdout
+    return json.loads(out.strip().splitlines()[-1])
+
+def focus(title, timeout=20):
+    # Windows appear later on slow (software rendered) shells: retry, and stop
+    # the run if the window never shows up, since every check after depends on it.
+    end = time.time() + timeout
+    while time.time() < end:
+        r = ctl("focus", *title.split(" "))
+        if "focused" in r["result"]:
+            # Activation is asynchronous: done only once the shell reports it.
+            for _ in range(20):
+                time.sleep(0.15)
+                now = ctl("state")["focusAfter"] or ""
+                if title in now:
+                    return now
+            print(f"     focus asked for {title!r}, shell reports {now!r}")
+        time.sleep(0.3)
+    sys.exit(f"window titled like {title!r} never appeared")
+
+def state():
+    return ctl("state")["result"]
+
+def emit(session, kind, ts=None, **extra):
+    ev = {"v": 1, "ts": round(ts or time.time(), 3), "provider": "claude-code", "session": session,
+          "kind": kind, "cwd": "/home/u/web-shop", **extra}
+    with open(os.path.join(SPOOL, f"claude-code--{session}.jsonl"), "a") as fh:
+        fh.write(json.dumps(ev) + "\n")
+
+def set_title(app, title):
+    with open(os.path.join(STATE, f"{app}.title"), "w") as fh:
+        fh.write(title)
+    time.sleep(0.4)
+
+def notes(st):
+    return sum(src["count"] for src in st["notifications"] if src["title"] == "GlanceAgent")
+
+def panel(st):
+    return next((p for p in st["panel"] if p["provider"] == "claude-code"), None)
+
+def check(name, cond, detail):
+    print(("PASS " if cond else "FAIL ") + name + ("" if cond else f"  -> {detail}"))
+    if not cond:
+        failures.append(name)
+        print("     groups:", json.dumps(state()["groups"]))
+
+def session_state(st, session):
+    for g in st["groups"]:
+        for s in g["sessions"]:
+            if s["id"] == session:
+                return s["state"]
+    return None  # not shown: idle (hidden by default) or gone
+
+def settle(timeout=3):
+    # The shell draws on its next idle after the store changed. Wait until two
+    # reads in a row agree, instead of guessing how long a slow shell needs.
+    # Positions and hop counts move while an icon animates, so compare only
+    # what the checks read: session states, the kind of motion, notifications.
+    key = lambda st: (json.dumps([[g["provider"], g["state"], g["acknowledged"], g["sessions"]] for g in st["groups"]], sort_keys=True),
+                      [(p["provider"], p["motion"]) for p in st["panel"]], notes(st))
+    prev, end = key(state()), time.time() + timeout
+    while time.time() < end:
+        time.sleep(0.15)
+        cur = key(state())
+        if cur == prev:
+            return
+        prev = cur
+
+def wait_state(session, want, timeout=10):
+    # An emitted line reaches the store through inotify and a 40 ms debounce;
+    # on a slow (software rendered) shell that can take longer than any fixed
+    # sleep. Poll until the session shows the state, then let the draw settle.
+    end = time.time() + timeout
+    while time.time() < end:
+        if session_state(state(), session) == want:
+            settle()
+            return True
+        time.sleep(0.1)
+    print(f"     {session} never reached {want!r}; it shows {session_state(state(), session)!r}")
+    return False
+
+STATE_AFTER = {"turn_complete": "completed", "permission": "waiting", "input_needed": "waiting", "turn_error": "error"}
+
+def turn(session, kind="turn_complete", **extra):
+    now = time.time()
+    emit(session, "prompt", ts=now - 20, detail="do the thing", pid=PID[session], title=TITLE[session])
+    emit(session, kind, ts=now, title=TITLE[session], **extra)
+    wait_state(session, STATE_AFTER[kind])
+
+def resolve(session):
+    emit(session, "tool_end", tool="Bash")
+    emit(session, "turn_complete", title=TITLE[session])
+    emit(session, "prompt", detail="next", pid=PID[session], title=TITLE[session])
+    wait_state(session, "working")
+
+# Two windows: a terminal (two Claude tabs inside) and an unrelated app.
+for app in ("org.test.Terminal", "org.test.Editor"):
+    for f in (f"{app}.pid", f"{app}.title"):
+        try: os.unlink(os.path.join(STATE, f))
+        except OSError: pass
+    ctl("spawn", PYTHON, "-I", f"{HERE}/fake_window.py", app, "start", STATE, NESTED)
+for _ in range(50):
+    if all(os.path.exists(os.path.join(STATE, f"{a}.pid")) for a in ("org.test.Terminal", "org.test.Editor")):
+        break
+    time.sleep(0.2)
+time.sleep(1.5)
+term_child = int(open(os.path.join(STATE, "org.test.Terminal.pid")).read())
+set_title("org.test.Editor", "notes.txt - Editor")
+set_title("org.test.Terminal", "Terminal")
+# Both windows must be mapped before any scenario: a window that maps late
+# takes focus and silently changes what the user "watches". Focusing each by
+# title, confirmed by the shell, proves it is there.
+focus("notes.txt")
+focus("Terminal")
+# Both sessions run in the same terminal process, like two gnome-terminal tabs.
+RUN = str(int(time.time()))
+S1, S2 = f"s1-{RUN}", f"s2-{RUN}"
+PID = {S1: term_child, S2: term_child}
+TITLE = {S1: T1, S2: T2}
+for s in (S1, S2):
+    emit(s, "session_start", pid=PID[s], title=TITLE[s])
+time.sleep(0.6)
+
+# A. Watching the session's own tab: nothing at all.
+set_title("org.test.Terminal", f"{STAR} {T1}")
+focus(T1)
+ctl("tray-clear"); time.sleep(0.2); base = notes(state())
+turn(S1)
+st = state()
+check("A watching tab: no notification on completion", notes(st) == base, st["notifications"])
+check("A watching tab: icon still", panel(st)["motion"] == "none", panel(st))
+emit(S1, "prompt", detail="x", pid=PID[S1], title=T1); wait_state(S1, "working")
+emit(S1, "permission", detail="Approve: Bash", title=T1); wait_state(S1, "waiting")
+st = state()
+check("A watching tab: no notification on approval", notes(st) == base, st["notifications"])
+check("A watching tab: no bounce on approval", panel(st)["motion"] == "none", panel(st))
+resolve(S1)
+
+# B. Other Claude tab active in the same window: notify and hop exactly 4 times.
+set_title("org.test.Terminal", f"{STAR} {T2}")
+ctl("tray-clear"); time.sleep(0.2); base = notes(state())
+emit(S1, "permission", detail="Approve: Bash", title=T1)
+wait_state(S1, "waiting")
+st = state()
+check("B other tab: approval notifies", notes(st) == base + 1, st["notifications"])
+check("B other tab: bounces", panel(st)["motion"] == "attention", panel(st))
+time.sleep(5)
+hops = panel(state())["hops"]
+time.sleep(2)
+check("B other tab: exactly 4 hops then rest", hops == 4 and panel(state())["hops"] == 4, f"hops {hops} then {panel(state())['hops']}")
+
+# C. Switching to the session's tab counts as seeing it: notification withdrawn.
+set_title("org.test.Terminal", f"{SPIN} {T1}")
+settle()
+st = state()
+check("C arrive at tab: notification withdrawn", notes(st) == base, st["notifications"])
+check("C arrive at tab: icon still", panel(st)["motion"] == "none", panel(st))
+resolve(S1)
+
+# D. Another app focused: notify and bounce.
+focus("notes.txt")
+time.sleep(0.5)
+ctl("tray-clear"); time.sleep(0.2); base = notes(state())
+turn(S1)
+st = state()
+check("D other app: completion notifies", notes(st) == base + 1, st["notifications"])
+check("D other app: bounces", panel(st)["motion"] == "attention", panel(st))
+focus(T1)  # back to the terminal, still on s1's tab: seen
+settle()
+st = state()
+check("D back to window on that tab: withdrawn", notes(st) == base, st["notifications"])
+
+# E. Watching s2's tab while s1 asks: s1 still notifies, s2 stays quiet.
+resolve(S1)
+set_title("org.test.Terminal", f"{STAR} {T2}")
+ctl("tray-clear"); time.sleep(0.2); base = notes(state())
+turn(S2)
+st = state()
+check("E s2 watched: no notification for s2", notes(st) == base, st["notifications"])
+turn(S1, kind="permission", detail="Approve: Bash")
+st = state()
+check("E s1 not watched: s1 notifies", notes(st) == base + 1, st["notifications"])
+check("E s1 not watched: bounces", panel(st)["motion"] == "attention", panel(st))
+
+# F. Shell tab (no agent glyph) active: notify.
+emit(S1, "tool_end", tool="Bash"); emit(S1, "turn_complete", title=T1); wait_state(S1, "completed")
+set_title("org.test.Terminal", "user@host: ~/Dev")
+ctl("tray-clear"); time.sleep(0.2); base = notes(state())
+turn(S1, kind="turn_error", detail="Stopped: rate limit")
+st = state()
+titles = [t for src in st["notifications"] for t in src["items"]]
+check("F shell tab: error notifies", "Claude Code stopped with an error" in titles, st["notifications"])
+
+# G. Resume: same session id, new process, while watching its tab: still quiet.
+emit(S1, "session_end", reason="prompt_input_exit"); time.sleep(3.2)
+set_title("org.test.Terminal", f"{STAR} {T1}")
+focus(T1); time.sleep(0.4)
+emit(S1, "session_start", reason="resume", pid=PID[S1], title=T1); time.sleep(0.5)
+ctl("tray-clear"); time.sleep(0.2); base = notes(state())
+turn(S1)
+st = state()
+check("G resumed session watched: no notification", notes(st) == base, st["notifications"])
+check("G resumed session watched: icon still", panel(st)["motion"] == "none", panel(st))
+
+# H. The top bar icon shows how many sessions an agent has, from two on.
+def wait_count(want, timeout=10):
+    end = time.time() + timeout
+    while panel(state())["count"] != want and time.time() < end:
+        time.sleep(0.1)
+    return panel(state())["count"] == want
+
+turn(S2)
+check("H two sessions: the icon shows 2", wait_count("2"), panel(state()))
+ctl("shot", os.path.join(WORK, "final.png"))
+time.sleep(1)
+emit(S2, "session_end", reason="other")
+check("H one session left: no number", wait_count(None), panel(state()))
+
+# I. A question nobody answers asks again: hops, but no second notification.
+def wait_for(ok, timeout=15):
+    end = time.time() + timeout
+    while time.time() < end:
+        if ok(state()):
+            return True
+        time.sleep(0.1)
+    return False
+
+focus("notes.txt")
+ctl("tray-clear"); time.sleep(0.2); base = notes(state())
+emit(S1, "prompt", detail="x", pid=PID[S1], title=T1); wait_state(S1, "working")
+emit(S1, "permission", detail="Approve: first", request="r1", title=T1); wait_state(S1, "waiting")
+check("I first round: four hops", wait_for(lambda st: panel(st)["hops"] == 4), panel(state()))
+ctl("timing", "4", "20")
+check("I reminder: hops again", wait_for(lambda st: panel(st)["motion"] == "attention" and panel(st)["hops"] < 4), panel(state()))
+check("I reminder: four hops, then rest", wait_for(lambda st: panel(st)["hops"] == 4), panel(state()))
+check("I reminder: no second notification", notes(state()) == base + 1, state()["notifications"])
+ctl("timing", "60", "20")
+
+# J. Two requests wait: the notification names the one that is open now.
+def bodies(st):
+    return [b for src in st["notifications"] if src["title"] == "GlanceAgent" for b in src["bodies"]]
+
+emit(S1, "permission", detail="Approve: second", request="r2", title=T1)
+check("J second request: notification names it", wait_for(lambda st: any("second" in b for b in bodies(st))), bodies(state()))
+emit(S1, "permission_resolved", request="r2")
+check("J second answered: notification names the first", wait_for(lambda st: any("first" in b for b in bodies(st))), bodies(state()))
+check("J still one notification", notes(state()) == base + 1, state()["notifications"])
+focus(T1)
+check("J seen: the icon rests", wait_for(lambda st: panel(st)["motion"] == "none"), panel(state()))
+emit(S1, "permission_resolved", request="r1"); wait_state(S1, "working")
+
+# K. An OpenCode session asks, but no window shows it: it is set aside, and
+# comes back when a client opens in its folder. A copy of `bash` named
+# opencode stands in for the client.
+def opencode(st):
+    g = next((g for g in st["groups"] if g["provider"] == "opencode"), None)
+    return [s["id"] for s in g["sessions"]] if g else []
+
+def emit_oc(session, kind, cwd, **extra):
+    with open(os.path.join(SPOOL, f"opencode--{session}.jsonl"), "a") as fh:
+        fh.write(json.dumps({"v": 1, "ts": round(time.time(), 3), "provider": "opencode", "session": session,
+                             "kind": kind, "cwd": cwd, "pid": os.getpid(), **extra}) + "\n")
+
+def client_in(folder):
+    os.makedirs(folder, exist_ok=True)
+    return subprocess.Popen([os.path.join(WORK, "opencode"), "-c", "read"], cwd=folder, stdin=subprocess.PIPE)
+
+shutil.copy(shutil.which("bash"), os.path.join(WORK, "opencode"))
+others = []  # clients already running on this computer, each explained by a session
+for pid in filter(str.isdigit, os.listdir("/proc")):
+    try:
+        if open(f"/proc/{pid}/comm").read().strip() == "opencode":
+            others.append(os.readlink(f"/proc/{pid}/cwd"))
+    except OSError:
+        pass
+A, B = os.path.join(WORK, "a"), os.path.join(WORK, "b")
+one = client_in(A)
+ctl("timing", "60", "2")
+OA, OB = f"oa-{RUN}", f"ob-{RUN}"
+for i, cwd in enumerate(others):
+    emit_oc(f"other{i}-{RUN}", "turn_complete", cwd)
+emit_oc(OA, "turn_complete", A)
+emit_oc(OB, "permission", B, detail="Approve: shell date", request="r1")
+check("K asks: shown at first", wait_for(lambda st: OB in opencode(st)), opencode(state()))
+check("K no window shows it: set aside", wait_for(lambda st: OB not in opencode(st) and OA in opencode(st), 20), opencode(state()))
+two = client_in(B)
+check("K its window is back: asks again", wait_for(lambda st: OB in opencode(st), 20), opencode(state()))
+elsewhere = client_in(os.path.join(WORK, "c"))
+two.kill(); two.wait(); time.sleep(8)
+check("K a client that may show it: kept", OB in opencode(state()), opencode(state()))
+for p in (one, elsewhere):
+    p.kill(); p.wait()
+for s in (OA, OB, *(f"other{i}-{RUN}" for i in range(len(others)))):
+    emit_oc(s, "session_end", WORK, reason="other")
+
+# Leave nothing behind for the next run: end sessions, close windows.
+for sid in (S1, S2):
+    emit(sid, "session_end", reason="other")
+for app in ("org.test.Terminal", "org.test.Editor"):
+    child = int(open(os.path.join(STATE, f"{app}.pid")).read())
+    parent = int(open(f"/proc/{child}/stat").read().rsplit(")", 1)[1].split()[1])
+    for pid in (child, parent):
+        try: os.kill(pid, 15)
+        except OSError: pass
+print(f"\n{'ALL PASS' if not failures else 'FAILED: ' + ', '.join(failures)}")
+sys.exit(1 if failures else 0)

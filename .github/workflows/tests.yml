@@ -1,0 +1,98 @@
+name: Tests
+
+# Proves a change on GitHub's machines, so nobody's laptop has to.
+#
+#   quick    unit, contract and lint checks, on every pull request;
+#            then builds the files a user would download
+#   distros  installs that release file in six distro containers (GNOME 46 to
+#            51) and checks it end to end, when the change can affect it
+#
+# Both run the same commands a developer runs by hand: npm test and
+# scripts/container-test.sh. Each distro gets its own machine, thrown away
+# afterwards. Distros wait for quick to pass, pure docs changes skip them, and
+# a newer push cancels the older run.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quick:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      shell: ${{ steps.scope.outputs.shell }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Tools the installer tests use
+        run: sudo apt-get update -q && sudo apt-get install -qy --no-install-recommends libglib2.0-bin dconf-cli dbus gnome-shell-common
+      - run: npm test
+      - run: npx --yes eslint@10.13.0 extension adapters tests
+      - run: python3 scripts/build_release.py --out dist && cat dist/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: dist/
+          retention-days: 7
+      - id: scope
+        name: Does this change need the distro check
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          shell=false
+          if [ "$EVENT" = workflow_dispatch ]; then
+            shell=true
+          elif [ "$EVENT" = pull_request ]; then
+            files="$(git diff --name-only "$BASE"...HEAD)"
+            echo "$files"
+            if grep -qE '^(glanceagent$|extension/|adapters/|ci/|tests/e2e/|scripts/(container-|dev|cleanup-ci|install|uninstall|claude_hooks|doctor|build_release)|\.github/workflows/tests\.yml)' <<<"$files"; then
+              shell=true
+            fi
+          fi
+          echo "shell=$shell" | tee -a "$GITHUB_OUTPUT"
+
+  distros:
+    needs: quick
+    if: needs.quick.outputs.shell == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        distro: [ubuntu-24.04, debian-13, fedora-43, ubuntu-26.04, fedora-45, arch]
+    name: ${{ matrix.distro }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: dist
+      - run: scripts/container-test.sh "$DISTRO"
+        env:
+          AIMON_RELEASE: dist
+          DISTRO: ${{ matrix.distro }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.distro }}
+          path: ci/out/${{ matrix.distro }}/
+          if-no-files-found: ignore
+          retention-days: 7

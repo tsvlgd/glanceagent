@@ -1,0 +1,15 @@
+{
+  "uuid": "glanceagent@mehfooj.dev",
+  "name": "GlanceAgent",
+  "description": "Shows what your Claude Code and OpenCode sessions are doing, as icons in the top bar and on the desktop: working, waiting for you, done or failed. Click an icon for details.",
+  "shell-version": [
+    "46",
+    "47",
+    "48",
+    "49",
+    "50",
+    "51"
+  ],
+  "settings-schema": "org.gnome.shell.extensions.glanceagent",
+  "url": "https://github.com/tsvlgd/glanceagent"
+}

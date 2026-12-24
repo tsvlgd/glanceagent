@@ -1,0 +1,151 @@
+"""Tests for scripts/claude_hooks.py: idempotent, reversible, preserves user hooks."""
+
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+import unittest.mock
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+spec = importlib.util.spec_from_file_location("claude_hooks", os.path.join(ROOT, "scripts", "claude_hooks.py"))
+ch = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ch)
+
+USER = {
+    "model": "opus",
+    "hooks": {
+        "Stop": [{"hooks": [{"type": "command", "command": "notify-send done"}]}],
+        "PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "guard.sh"}]}],
+    },
+}
+
+
+class InstallerTests(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.path = os.path.join(self.dir.name, "settings.json")
+        with open(self.path, "w") as fh:
+            json.dump(USER, fh)
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def run_cli(self, *args):
+        return ch.main(["claude_hooks.py", *args])
+
+    def test_install_twice_is_idempotent_and_preserves_user_hooks(self):
+        self.run_cli("install", self.path, "/x/aimon_hook.py")
+        self.run_cli("install", self.path, "/x/aimon_hook.py")
+        data = json.load(open(self.path))
+        ours = [c for commands in ch.registered(data).values() for c in commands]
+        self.assertEqual(len(ours), len(ch.EVENTS))
+        self.assertIn(USER["hooks"]["Stop"][0], data["hooks"]["Stop"])
+        self.assertIn(USER["hooks"]["PreToolUse"][0], data["hooks"]["PreToolUse"])
+        self.assertEqual(data["model"], "opus")
+
+    def test_uninstall_restores_original(self):
+        self.run_cli("install", self.path, "/x/aimon_hook.py")
+        self.run_cli("uninstall", self.path)
+        self.assertEqual(json.load(open(self.path)), USER)
+
+    def test_every_write_keeps_a_distinct_backup(self):
+        for n in range(3):
+            self.run_cli("install", self.path, f"/x{n}/aimon_hook.py")
+        backups = [f for f in os.listdir(self.dir.name) if ".aimon-backup-" in f]
+        self.assertEqual(len(backups), 3)
+        first = sorted(backups, key=lambda f: os.path.getmtime(os.path.join(self.dir.name, f)))[0]
+        oldest = [json.load(open(os.path.join(self.dir.name, f))) for f in backups]
+        self.assertIn(USER, oldest, f"original content must survive in a backup ({first})")
+
+    def test_dry_run_writes_nothing(self):
+        before = open(self.path).read()
+        self.run_cli("install", self.path, "/x/aimon_hook.py", "--dry-run")
+        self.assertEqual(open(self.path).read(), before)
+
+    def test_no_change_writes_nothing(self):
+        self.run_cli("uninstall", self.path)  # never installed
+        self.assertEqual(os.listdir(self.dir.name), ["settings.json"])
+        self.run_cli("install", self.path, "/x/aimon_hook.py")
+        before = sorted(os.listdir(self.dir.name))
+        self.run_cli("install", self.path, "/x/aimon_hook.py")
+        self.assertEqual(sorted(os.listdir(self.dir.name)), before)
+
+    def test_the_command_is_harmless_once_the_hook_file_is_gone(self):
+        # Exit status 2 tells Claude Code to block the prompt or tool call.
+        self.run_cli("install", self.path, "/nowhere/it's here/aimon_hook.py")
+        for commands in ch.registered(json.load(open(self.path))).values():
+            for command in commands:
+                r = subprocess.run(["sh", "-c", command], input="{}", capture_output=True, text=True)
+                self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""), command)
+
+    def test_the_command_runs_the_hook_when_it_is_there(self):
+        hook = os.path.join(self.dir.name, "it's here", "aimon_hook.py")
+        os.makedirs(os.path.dirname(hook))
+        with open(hook, "w") as fh:
+            fh.write("print('ran')\n")
+        self.run_cli("install", self.path, hook)
+        command = ch.registered(json.load(open(self.path)))["Stop"][0]
+        self.assertEqual(subprocess.run(["sh", "-c", command], capture_output=True, text=True).stdout, "ran\n")
+
+    def test_install_upgrades_unguarded_entries(self):
+        old = {"hooks": {e: [{"hooks": [{"type": "command", "command": "python3 /x/aimon_hook.py"}]}] for e in ch.EVENTS}}
+        with open(self.path, "w") as fh:
+            json.dump(old, fh)
+        self.run_cli("install", self.path, "/x/aimon_hook.py")
+        for commands in ch.registered(json.load(open(self.path))).values():
+            self.assertEqual(commands, [ch.command_for("/x/aimon_hook.py")])
+
+    def test_a_users_hook_in_our_group_survives(self):
+        guard = {"type": "command", "command": "my-guard.sh"}
+        for last in ("install", "uninstall"):
+            with self.subTest(last):
+                self.run_cli("install", self.path, "/x/aimon_hook.py")
+                data = json.load(open(self.path))
+                next(g for g in data["hooks"]["PreToolUse"] if ch.is_ours(g["hooks"][0]))["hooks"].append(guard)
+                with open(self.path, "w") as fh:
+                    json.dump(data, fh)
+                self.run_cli(*([last, self.path, "/y/aimon_hook.py"] if last == "install" else [last, self.path]))
+                groups = json.load(open(self.path))["hooks"]["PreToolUse"]
+                self.assertIn({"matcher": "*", "hooks": [guard]}, groups)
+                self.run_cli("uninstall", self.path)
+
+    def test_unusual_settings_get_one_plain_sentence(self):
+        for text in ('{"a": 1} // note', "[]", '{"hooks": []}', '{"hooks": {"Stop": null}}', '{"hooks": {"Stop": [{"hooks": null}]}}'):
+            for action in ("check", "install", "uninstall"):
+                with self.subTest(text=text, action=action):
+                    with open(self.path, "w") as fh:
+                        fh.write(text)
+                    r = subprocess.run([sys.executable, ch.__file__, action, self.path, "/x/aimon_hook.py"], capture_output=True, text=True)
+                    self.assertEqual(r.returncode, 1)
+                    self.assertEqual(len(r.stderr.splitlines()), 1, r.stderr)
+                    self.assertIn("cannot be changed", r.stderr)
+                    self.assertEqual(open(self.path).read(), text)
+
+    def test_empty_hooks_entry_is_fine(self):
+        with open(self.path, "w") as fh:
+            fh.write('{"hooks": null, "note": "日本"}')
+        self.assertEqual(self.run_cli("install", self.path, "/x/aimon_hook.py"), 0)
+        self.assertIn("日本", open(self.path, encoding="utf-8").read())
+
+    def test_private_settings_are_never_readable_by_others(self):
+        os.chmod(self.path, 0o600)
+        modes, real = [], os.fdopen
+        def spy(fd, *args, **kwargs):
+            modes.append(os.fstat(fd).st_mode & 0o777)
+            return real(fd, *args, **kwargs)
+        old_umask = os.umask(0o022)
+        try:
+            with unittest.mock.patch("os.fdopen", spy):
+                self.run_cli("install", self.path, "/x/aimon_hook.py")
+        finally:
+            os.umask(old_umask)
+        self.assertEqual(modes, [0o600, 0o600])  # the backup and the new file
+        for name in os.listdir(self.dir.name):
+            self.assertEqual(os.stat(os.path.join(self.dir.name, name)).st_mode & 0o777, 0o600, name)
+
+
+if __name__ == "__main__":
+    unittest.main()

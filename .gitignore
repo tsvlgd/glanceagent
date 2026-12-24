@@ -1,0 +1,12 @@
+extension/*/schemas/gschemas.compiled
+gschemas.compiled
+__pycache__/
+*.pyc
+node_modules/
+*.tmp
+.claude/
+
+ci/out/
+
+# Built release files
+dist/
