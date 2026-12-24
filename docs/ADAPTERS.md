@@ -1,0 +1,43 @@
+# Connect an agent
+
+An adapter reports what one agent does. It runs inside or beside the agent and
+appends events to a file; the extension does the rest. This page is the contract
+every adapter keeps. The events are listed in [EVENTS.md](EVENTS.md).
+
+## Rules
+
+1. **Never disturb the agent.** Print nothing, always succeed, and catch every
+   error. A missing file or a full disk loses an event, never a prompt.
+2. **Never hold it up.** Claude Code waits for its hook, so the hook does no
+   network calls and waits at most half a second for a lock. OpenCode does not
+   wait for its plugin.
+3. **Say little.** One line per event. Never write file contents or tool output,
+   except the first line of the error when a tool fails. Remove secrets with the
+   shared patterns, and shorten the home folder to `~`.
+4. **Write safely.** One file per session, readable by the user only (`0600` in a
+   `0700` folder). When several processes can write to one file, take the lock on
+   `<file>.lock`. Shorten a file only while holding it.
+5. **Report the whole turn.** At least `session_start`, `prompt`,
+   `turn_complete` or `turn_error`, and `session_end`. For an agent that asks for
+   approval also `permission`, and an event that shows the answer.
+6. **Name what waits.** Send `request` when the agent gives a prompt an id, and
+   `agent` for a subagent. Mark a vague reminder with `notice`.
+
+## Add one
+
+1. Write the adapter in `adapters/<agent>/`.
+2. Add one entry to `lib/providers.js`: name, icon, and how the agent titles its
+   terminal tab. Nothing in `lib/core` changes.
+3. Record a real session as a fixture in `tests/fixtures/` and add it to
+   `tests/integration/contract.test.js`. Remove names, paths and text first.
+4. Teach `scripts/install.sh`, `scripts/uninstall.sh` and `scripts/doctor.py`
+   about it.
+
+## What the tests check
+
+| Rule | Test |
+| --- | --- |
+| Silent, always succeeds, bounded wait | `EndToEndProcessTests` in `tests/python/test_claude_hook.py` |
+| Secrets removed the same way everywhere | `tests/redaction_vectors.json` |
+| Nothing lost with many writers | `ConcurrencyTests` in `tests/python/test_claude_hook.py` |
+| Real events give the right states | `tests/integration/contract.test.js` |
