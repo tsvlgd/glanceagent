@@ -250,6 +250,17 @@ def session_title(transcript_path):
     return ""
 
 
+def describe_question(tool, tool_input):
+    """Text for the tools that wait for the user themselves, or None for any other."""
+    if tool == "ExitPlanMode":
+        return "Plan ready for your review"
+    if tool != "AskUserQuestion":
+        return None
+    questions = tool_input.get("questions") if isinstance(tool_input, dict) else None
+    q = questions[0].get("question", "") if isinstance(questions, list) and questions and isinstance(questions[0], dict) else ""
+    return first_line(q, 120) or "Question for you"
+
+
 def map_event(payload):
     """Return (kind, extra) for a Claude Code hook payload, or None to skip."""
     name = payload.get("hook_event_name", "")
@@ -261,13 +272,13 @@ def map_event(payload):
         return "session_start", {"reason": payload.get("source", "")}
     if name == "UserPromptSubmit":
         return "prompt", {"detail": prompt_line(payload.get("prompt", ""))}
+    if name in ("PreToolUse", "PermissionRequest"):
+        # Claude Code sends both for a question: the second must not turn it
+        # into an approval of the question tool.
+        question = describe_question(tool, tool_input)
+        if question:
+            return "input_needed", {"tool": tool, "detail": question}
     if name == "PreToolUse":
-        if tool == "AskUserQuestion":
-            questions = (tool_input or {}).get("questions") if isinstance(tool_input, dict) else None
-            q = questions[0].get("question", "") if isinstance(questions, list) and questions and isinstance(questions[0], dict) else ""
-            return "input_needed", {"tool": tool, "detail": first_line(q, 120) or "Question for you"}
-        if tool == "ExitPlanMode":
-            return "input_needed", {"tool": tool, "detail": "Plan ready for your review"}
         return "tool_start", {"tool": tool, "detail": describe_tool(tool, tool_input)}
     if name == "PostToolUse":
         return "tool_end", {"tool": tool}
@@ -280,10 +291,12 @@ def map_event(payload):
     if name == "Notification":
         ntype = payload.get("notification_type", "")
         message = first_line(payload.get("message", ""), 120)
-        if ntype in ("permission_prompt",):
-            return "permission", {"detail": message or "Approval required"}
+        # A notice follows seconds after the prompt itself and says less ("Claude
+        # needs your permission"). Marked, so it never replaces the real text.
+        if ntype == "permission_prompt":
+            return "permission", {"detail": message or "Approval required", "notice": True}
         if ntype in ("elicitation_dialog", "agent_needs_input"):
-            return "input_needed", {"detail": message or "Waiting for input"}
+            return "input_needed", {"detail": message or "Waiting for input", "notice": True}
         if ntype == "idle_prompt":
             return "idle_hint", {}
         return None

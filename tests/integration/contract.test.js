@@ -109,3 +109,42 @@ test('opencode: a subagent waiting for approval outlives the main turn', () => {
     assert.ok(states.includes('waiting'));
     assert.equal(last.state, 'completed');
 });
+
+// The event order of a real Claude Code 2.1.351 session: a question
+// also asks for permission, and seconds later a notice says only that something waits.
+test('claude: a question and an approval keep their text until they are answered', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimon-'));
+    const send = (name, extra = {}) => {
+        execFileSync('python3', [HOOK], {
+            input: JSON.stringify({session_id: 'cc-2', cwd: '/w/demo', hook_event_name: name, ...extra}),
+            env: {...process.env, AIMON_SPOOL_DIR: dir},
+        });
+        return replay(dir).get('claude-code:cc-2');
+    };
+    const notice = {notification_type: 'permission_prompt', message: 'Claude needs your permission'};
+    const shows = (s, kind, detail) => assert.deepEqual([s.state, s.waitingKind, s.detail], ['waiting', kind, detail]);
+    send('SessionStart', {source: 'startup'});
+    send('UserPromptSubmit', {prompt: 'plan a trip'});
+
+    const ask = {tool_name: 'AskUserQuestion', tool_input: {questions: [{question: 'Which snack for the trip?'}]}};
+    shows(send('PreToolUse', ask), 'input', 'Which snack for the trip?');
+    shows(send('PermissionRequest', ask), 'input', 'Which snack for the trip?');
+    shows(send('Notification', notice), 'input', 'Which snack for the trip?');
+    assert.equal(send('PostToolUse', {tool_name: 'AskUserQuestion'}).state, 'working');
+
+    const run = {tool_name: 'Bash', tool_input: {command: 'echo "snack chosen" > snack.txt', description: 'Write the snack note to a file'}};
+    const text = 'Approve: Write the snack note to a file · echo "snack chosen" > snack.txt';
+    send('PreToolUse', run);
+    shows(send('PermissionRequest', run), 'approval', text);
+    const s = send('Notification', notice);
+    shows(s, 'approval', text);
+    assert.deepEqual(s.recent.filter(r => r.level === 'attention').map(r => r.text), ['Which snack for the trip?', text], 'the log names each once');
+    assert.equal(send('PostToolUse', {tool_name: 'Bash'}).state, 'working');
+
+    // A notice that arrives after the answer asks for nothing.
+    assert.equal(send('Notification', notice).state, 'working');
+    // Alone, while a tool waits, it still asks for the user.
+    send('PreToolUse', run);
+    shows(send('Notification', notice), 'approval', 'Claude needs your permission');
+    fs.rmSync(dir, {recursive: true});
+});

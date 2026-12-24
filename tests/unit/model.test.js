@@ -294,3 +294,24 @@ test('a new attention state is news again after the previous one was seen', () =
     at('turn_complete', 30);
     assert.equal(st.get('claude-code:s').acknowledged, false);
 });
+
+test('a notice never replaces the text of what waits', () => {
+    const st = new SessionStore();
+    run(st, [ev('session_start'), ev('prompt'), ev('tool_start', {agent: 'sub1'}), ev('permission', {agent: 'sub1', detail: 'Approve: Remove the build'})]);
+    for (const kind of ['permission', 'input_needed']) {
+        const [r] = run(st, [ev(kind, {notice: true, detail: 'Claude is waiting for your input'})]);
+        assert.equal(r.session.detail, 'Approve: Remove the build');
+        assert.equal(r.session.waitingKind, 'approval');
+        assert.equal(r.notify, null, 'no second notification');
+    }
+    // It left nothing of its own behind that would keep the session waiting.
+    run(st, [ev('tool_end', {agent: 'sub1'})]);
+    assert.equal(st.get('claude-code:s1').state, State.WORKING);
+    // Late, after the answer: nothing waits.
+    run(st, [ev('permission', {notice: true, detail: 'Claude needs your permission'})]);
+    assert.equal(st.get('claude-code:s1').state, State.WORKING);
+    // The only sign of an approval: it asks for the user.
+    const [, alone] = run(st, [ev('tool_start'), ev('permission', {ts: T += 60, notice: true, detail: 'Claude needs your permission'})]);
+    assert.equal(alone.session.state, State.WAITING);
+    assert.ok(alone.notify);
+});

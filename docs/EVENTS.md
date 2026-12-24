@@ -20,6 +20,7 @@ Every adapter appends one JSON object per line to
 | `reason` | string | For `session_start` (`startup`, `resume`, `clear`) and `session_end`. |
 | `agent` | string | Which agent inside the session: a Claude `agent_id` or an OpenCode child session id, at most 64 characters. Pending approvals are tracked per agent. Empty means the main agent. |
 | `request` | string | Optional, at most 64 characters: the tool call or prompt an event is about. OpenCode sends it, Claude Code does not. An event with a `request` settles only that prompt, so one answer cannot clear another one that still waits. Without it, any later event of the same agent settles all of its prompts. |
+| `notice` | bool | Optional. The event only reminds of something that waits, with a vaguer text. It is used when nothing else waits and never replaces the text of a question or approval. |
 | `term` | object | Optional terminal identity: `screen`, `service`, `program`, `window`. |
 
 ## Kinds and their sources
@@ -33,7 +34,7 @@ Every adapter appends one JSON object per line to
 | `tool_end` | `PostToolUse` | `session.tool.success` |
 | `tool_error` | `PostToolUseFailure` | `session.tool.failed` |
 | `permission` | `PermissionRequest`, `Notification` permission_prompt | `permission.asked` (`action` and `resources`; older versions `permission` and `patterns`) |
-| `input_needed` | `PreToolUse` AskUserQuestion or ExitPlanMode, `Notification` elicitation | `session.tool.called` with tool `question`, `form.created`; older versions `question.asked` |
+| `input_needed` | `PreToolUse` and `PermissionRequest` for AskUserQuestion or ExitPlanMode, `Notification` elicitation | `session.tool.called` with tool `question`, `form.created`; older versions `question.asked` |
 | `permission_resolved` | (inferred from the next tool event) | `permission.replied`, `form.replied`, `form.cancelled`; older versions `permission.rejected`, `question.replied`, `question.rejected` |
 | `turn_complete` | `Stop` (main agent only) | `session.execution.succeeded` (root session only) |
 | `turn_error` | `StopFailure` (`error` field, for example `model_not_found`) | `session.execution.failed`, `session.error` |

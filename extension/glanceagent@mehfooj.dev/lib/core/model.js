@@ -96,6 +96,8 @@ export function parseEvent(obj) {
         agent: typeof obj.agent === 'string' ? obj.agent.slice(0, 64) : '',
         // The tool call or prompt this is about, when the agent names it.
         request: typeof obj.request === 'string' ? obj.request.slice(0, 64) : '',
+        // A reminder about something that already waits, with a vaguer text.
+        notice: obj.notice === true,
         term: sanitizeTerm(obj.term),
     };
 }
@@ -311,6 +313,10 @@ export function reduceSession(prev, event) {
 
     case Kind.PERMISSION:
     case Kind.INPUT_NEEDED:
+        // Something already waits, whichever agent asked: its own text says more.
+        // An approval notice with no tool running came after the answer.
+        if (event.notice && (s.state === State.WAITING || (event.kind === Kind.PERMISSION && s.activeTools === 0)))
+            break;
         setState(s, State.WAITING, event.ts);
         s.waitingKind = event.kind === Kind.PERMISSION ? 'approval' : 'input';
         s.detail = event.detail || (s.waitingKind === 'approval' ? 'Approval required' : 'Waiting for input');
