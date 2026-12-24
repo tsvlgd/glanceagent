@@ -207,6 +207,7 @@ export default class AiActivityMonitorExtension extends Extension {
             dump: () => ({
                 panelBoxes: Object.fromEntries(['_leftBox', '_centerBox', '_rightBox'].map(b => [b, rect(Main.panel[b])])),
                 previewRect: rect(this._preview.actor),
+                monitors: Main.layoutManager.monitors.map(m => ({x: m.x, y: m.y, w: m.width, h: m.height})),
                 input: {modalCount: Main.modalCount, grabActor: String(global.stage.get_grab_actor?.() ?? null),
                     dateMenuOpen: Main.panel.statusArea.dateMenu?.menu?.isOpen ?? null},
                 panel: this._panel.icons.map(i => ({provider: i.provider, motion: i.motion, hops: i.hops, moving: i.moving, rect: rect(i.button),

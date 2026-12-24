@@ -353,6 +353,25 @@ check("K dismissed: icon and tile still", at_rest() and tile(state())["motion"] 
 ctl("set", "show-on", "'desktop'")
 emit(S1, "permission_resolved", request="r4"); wait_state(S1, "working")
 
+# N. With a second, smaller monitor: a tile saved where no monitor is, or across
+# two of them, is fully visible on one, and its card opens on the same one.
+def inside(r, m):
+    return r["visible"] and m["x"] <= r["x"] and r["x"] + r["w"] <= m["x"] + m["w"] and m["y"] <= r["y"] and r["y"] + r["h"] <= m["y"] + m["h"]
+
+if len(state()["monitors"]) > 1:
+    first, second = state()["monitors"][:2]
+    focus("notes.txt")
+    ctl("set", "show-on", "'always'")
+    for name, x, y in (("below the smaller monitor", second["x"] + 900, first["h"] - 60), ("across both monitors", second["x"] - 20, 300)):
+        ctl("set", "tile-positions", "'" + json.dumps({"claude-code": {"x": x, "y": y}}) + "'")
+        check(f"N tile {name}: fully visible on one", wait_for(lambda st: inside(tile(st)["rect"], second), 4), (tile(state())["rect"], second))
+    r = tile(state())["rect"]
+    ctl("pointer", "click", str(r["x"] + 22), str(r["y"] + 22))
+    check("N its card: on the same monitor", wait_for(lambda st: st["preview"] and inside(st["previewRect"], second), 4), (state()["previewRect"], second))
+    ctl("click", "claude-code"); time.sleep(0.4)
+    ctl("set", "tile-positions", "'{}'"); ctl("set", "show-on", "'desktop'")
+    focus("notes.txt")
+
 # L. An OpenCode session asks, but no window shows it: it is set aside, and
 # comes back when a client opens in its folder. A copy of `bash` named
 # opencode stands in for the client.

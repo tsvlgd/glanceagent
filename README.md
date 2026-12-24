@@ -58,7 +58,6 @@ and paste the output.
   Disturb is on. You can switch that off in the settings.
 * "Open in Terminal" finds the right tab in GNOME Terminal. In other terminals it
   brings the window forward.
-* With several monitors, the icons are on the main one.
 
 ## More
 

@@ -39,7 +39,7 @@ mkdir -p -m 700 "$E2E/spool"
 LOG="$XDG_RUNTIME_DIR/aimon-dev/shell.log"
 echo "== $(. /etc/os-release && echo "$PRETTY_NAME"), $(gnome-shell --version)"
 
-AIMON_HEADLESS=1 AIMON_SPOOL_DIR="$E2E/spool" "$WORK/scripts/dev-nested.sh" 1600x900 > "$LOG" 2>&1 &
+AIMON_HEADLESS=1 AIMON_SPOOL_DIR="$E2E/spool" "$WORK/scripts/dev-nested.sh" 1600x900 1280x720 > "$LOG" 2>&1 &
 SHELL_PID=$!
 finish() {
   kill "$SHELL_PID" 2>/dev/null || true
