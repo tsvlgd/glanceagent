@@ -54,8 +54,8 @@ and paste the output.
   Automatic checks also pass on Ubuntu 26.04, Debian 13, Fedora 43 and 45, and
   Arch. GNOME 47 is not tested.
 * Everything stays on your computer. Nothing is sent anywhere.
-* An approval can go unnoticed while a window is fullscreen or Do Not Disturb is
-  on.
+* Approvals and questions also show over fullscreen windows and while Do Not
+  Disturb is on. You can switch that off in the settings.
 * "Open in Terminal" finds the right tab in GNOME Terminal. In other terminals it
   brings the window forward.
 * With several monitors, the icons are on the main one.

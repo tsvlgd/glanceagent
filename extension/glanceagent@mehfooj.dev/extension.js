@@ -51,7 +51,10 @@ export default class AiActivityMonitorExtension extends Extension {
         this._remindSeconds = REMIND_SECONDS;
         this._detachSeconds = DETACH_GRACE_SECONDS;
 
-        this._notifier = new Notifier(this.dir, {onFocus: key => this._focus(key)});
+        this._notifier = new Notifier(this.dir, {
+            onFocus: key => this._focus(key),
+            getThrough: () => this._settings.get_boolean('approvals-get-through'),
+        });
         this._indicators = new EdgeIndicators(this.dir, {
             onTileClicked: (p, tile) => this._togglePreview(p, tile.wrapper),
             onDragStart: () => this._preview?.close(),
@@ -222,6 +225,8 @@ export default class AiActivityMonitorExtension extends Extension {
                 })),
                 preview: previewState(),
                 animationsEnabled: St.Settings.get().enable_animations,
+                // 2: fully shown (messageTray.js State.SHOWN).
+                banner: Main.messageTray._notificationState === 2 ? Main.messageTray._notification?.title ?? null : null,
                 notifications: Main.messageTray.getSources().map(src => ({title: src.title, count: src.notifications.length,
                     items: src.notifications.map(n => n.title), bodies: src.notifications.map(n => n.body)})),
             }),

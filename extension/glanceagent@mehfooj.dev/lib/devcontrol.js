@@ -155,6 +155,11 @@ export class DevControl {
                 result = {pointer: action, x, y};
                 break;
             }
+            case 'dnd':
+                // dnd on | off: Do Not Disturb of this private session.
+                new Gio.Settings({schema_id: 'org.gnome.desktop.notifications'}).set_boolean('show-banners', args[0] !== 'on');
+                result = {dnd: args[0]};
+                break;
             case 'set':
                 // set <key> <gvariant text>, for example: set show-on 'always'
                 result = this._api.setSetting(args[0], args.slice(1).join(' '));

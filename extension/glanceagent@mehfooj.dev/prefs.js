@@ -133,6 +133,7 @@ export default class AiActivityMonitorPrefs extends ExtensionPreferences {
         notif.add(notifGroup);
         sw(notifGroup, 'notify-completed', 'Turn completed', null);
         sw(notifGroup, 'notify-approval', 'Approval needed', null);
+        sw(notifGroup, 'approvals-get-through', 'Always show approvals', 'Also over fullscreen windows and while Do Not Disturb is on');
         sw(notifGroup, 'notify-error', 'Error', null);
         sw(notifGroup, 'notify-terminated', 'Session terminated', null);
         spin(notifGroup, 'min-turn-seconds', 'Minimum turn length', 'Completion notification only for turns at least this many seconds long', 0, 3600, 1);
