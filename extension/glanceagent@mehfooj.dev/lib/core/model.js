@@ -31,7 +31,7 @@ export const Kind = Object.freeze({
     TURN_COMPLETE: 'turn_complete',
     TURN_ERROR: 'turn_error',
     TURN_INTERRUPTED: 'turn_interrupted',
-    // Agent reports it is idle at the prompt (Claude idle_prompt). Only
+    // Agent reports it is idle at the prompt (a notice, not a turn end). Only
     // corrects a stale working/waiting state, never overrides completed.
     IDLE_HINT: 'idle_hint',
     SESSION_END: 'session_end',

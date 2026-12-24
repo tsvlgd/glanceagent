@@ -1,5 +1,5 @@
 // Attachment: does any window still show this session? Only for agents whose
-// sessions live in a shared server (OpenCode): the server can keep a session
+// sessions live in a shared server: the server can keep a session
 // alive, even waiting for an answer, after its last window was closed, or bring
 // it back after a restart. Pure, so Node tests cover it.
 //

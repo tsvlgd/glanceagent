@@ -5,29 +5,13 @@
 //   title     the window title; for a terminal, the active tab's title
 //   owns      the window's process is an ancestor of the session's process
 //   detached  the session's process has no window process above it at all
-//             (Claude Code can start its terminal client from a helper that
+//             (an agent can start its terminal client from a helper that
 //             systemd adopted), so ownership cannot be proven either way
 //   terminal  the window is a terminal, so its title names the active tab
 //   siblings  live sessions of the same agent owned by that window's process
 //
 // Every unsure case answers false: notifying once too often is better than
 // hiding a question the user never saw.
-
-// Claude Code titles its tab with a status glyph (a spinner while busy, a
-// star when idle), then the session title.
-export const CLAUDE_GLYPH = /^[✳✶✻✽✢·*◐-◓⠀-⣿]/;
-
-// The session part of a tab title, or null when the tab is not this agent's.
-export function tabText(provider, title) {
-    const t = (title ?? '').trim();
-    if (provider === 'claude-code')
-        return CLAUDE_GLYPH.test(t) ? t.replace(/^\S+\s*/, '') : null;
-    if (provider === 'opencode') {
-        const m = /^OC\b\s*\|?\s*(.*)$/.exec(t);
-        return m ? m[1] : null;
-    }
-    return null;
-}
 
 const norm = s => s.replace(/\s+/g, ' ').trim().toLowerCase();
 
@@ -46,14 +30,16 @@ function basename(path) {
     return (path ?? '').replace(/\/+$/, '').split('/').pop() ?? '';
 }
 
-export function isWatching(session, focus) {
-    if (!session || !focus)
+// tabText(title): the session part of a tab title, or null when the tab is not
+// this agent's. Each agent brings its own (lib/providers.js).
+export function isWatching(session, focus, tabText) {
+    if (!session || !focus || !tabText)
         return false;
     if (focus.detached && !focus.owns) {
         // Only an exact tab title proves the user is on this session.
         if (!focus.terminal || !session.title)
             return false;
-        const t = tabText(session.provider, focus.title);
+        const t = tabText((focus.title ?? '').trim());
         return t !== null && sameTitle(t, session.title);
     }
     if (!focus.owns)
@@ -64,7 +50,7 @@ export function isWatching(session, focus) {
         const project = basename(session.projectDir || session.cwd);
         return project.length > 0 && norm(focus.title ?? '').includes(project.toLowerCase());
     }
-    const tab = tabText(session.provider, focus.title);
+    const tab = tabText((focus.title ?? '').trim());
     if (tab === null)
         return false; // the active tab runs something else
     if (session.title)

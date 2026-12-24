@@ -1,8 +1,12 @@
 // Provider registry: one entry per agent. A new agent needs an adapter plus an entry here.
 
-// Claude Code titles its tab with a status glyph: a spinner while working,
-// a star when idle.
-import {CLAUDE_GLYPH} from './core/presence.js';
+// Claude Code titles its tab with a status glyph (a spinner while working, a
+// star when idle), then the session title.
+const CLAUDE_GLYPH = /^[✳✶✻✽✢·*◐-◓⠀-⣿]/;
+const claudeTabText = title => (CLAUDE_GLYPH.test(title) ? title.replace(/^\S+\s*/, '') : null);
+
+// OpenCode titles its tab "OC | <session title>".
+const opencodeTabText = title => /^OC\b\s*\|?\s*(.*)$/.exec(title)?.[1] ?? null;
 
 function claudeTabScore(session, title) {
     if (!CLAUDE_GLYPH.test(title))
@@ -16,7 +20,6 @@ function claudeTabScore(session, title) {
     return busy === sessionBusy ? 2 : 1;
 }
 
-// OpenCode titles its tab "OC | <session title>".
 function opencodeTabScore(session, title) {
     if (!/^OC\b/.test(title))
         return 0;
@@ -28,13 +31,15 @@ function opencodeTabScore(session, title) {
 // clientComm: set for agents whose sessions live in a shared background server (OpenCode 2.x).
 // The adapter PID is then the server, so a session counts as attached only while a client
 // process with that comm runs in its directory.
+// tabText(title): the session part of a terminal tab title, or null when the tab is not
+// this agent's. Decides whether the user is already looking at the session.
 // tabTitleScore(session, title): how well a terminal tab title matches the session
 // (0 none, 1 right agent, 2 or more this session), used to switch to the session's tab.
 export const PROVIDERS = {
-    'claude-code': {name: 'Claude Code', icon: 'claude-code.svg', tileClass: 'aimon-tile-claude', order: 0, clientComm: null, tabTitleScore: claudeTabScore},
-    'opencode': {name: 'OpenCode', icon: 'opencode.svg', tileClass: 'aimon-tile-opencode', order: 1, clientComm: /^opencode$/, tabTitleScore: opencodeTabScore},
+    'claude-code': {name: 'Claude Code', icon: 'claude-code.svg', tileClass: 'aimon-tile-claude', order: 0, clientComm: null, tabText: claudeTabText, tabTitleScore: claudeTabScore},
+    'opencode': {name: 'OpenCode', icon: 'opencode.svg', tileClass: 'aimon-tile-opencode', order: 1, clientComm: /^opencode$/, tabText: opencodeTabText, tabTitleScore: opencodeTabScore},
 };
 
 export function providerInfo(id) {
-    return PROVIDERS[id] ?? {name: id, icon: null, tileClass: '', order: 99, clientComm: null, tabTitleScore: null};
+    return PROVIDERS[id] ?? {name: id, icon: null, tileClass: '', order: 99, clientComm: null, tabText: null, tabTitleScore: null};
 }
