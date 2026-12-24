@@ -334,7 +334,7 @@ export default class AiActivityMonitorExtension extends Extension {
 
     _watching(s) {
         const peers = this._store.liveSessions().filter(o => o.provider === s.provider).map(o => this._tabPid(o));
-        return isWatching(s, focusInfo(this._tabPid(s), peers));
+        return isWatching(s, focusInfo(this._tabPid(s), peers), providerInfo(s.provider).tabText);
     }
 
     // Follow the focused window and its title: in a terminal, switching tabs

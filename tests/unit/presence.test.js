@@ -3,7 +3,12 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 
-import {isWatching, tabText, sameTitle} from '../../extension/glanceagent@mehfooj.dev/lib/core/presence.js';
+import fs from 'node:fs';
+import {isWatching as watching, sameTitle} from '../../extension/glanceagent@mehfooj.dev/lib/core/presence.js';
+import {providerInfo} from '../../extension/glanceagent@mehfooj.dev/lib/providers.js';
+
+const tabText = (provider, title) => providerInfo(provider).tabText?.(title) ?? null;
+const isWatching = (s, focus) => watching(s, focus, providerInfo(s?.provider).tabText);
 
 const claude = (extra = {}) => ({provider: 'claude-code', cwd: '/home/u/Dev/web-shop',
     projectDir: '/home/u/Dev/web-shop', title: 'Fix the login page', ...extra});
@@ -75,4 +80,10 @@ test('a detached session is watched only when the tab title matches exactly', ()
     assert.equal(isWatching(claude(), det('✳ Fix the login page', {terminal: false})), false);
     // a session owned by a different window is never rescued by its title
     assert.equal(isWatching(claude(), {title: '✳ Fix the login page', owns: false, detached: false, terminal: true}), false);
+});
+
+test('the core knows no agent by name', () => {
+    const dir = new URL('../../extension/glanceagent@mehfooj.dev/lib/core/', import.meta.url);
+    for (const file of fs.readdirSync(dir))
+        assert.doesNotMatch(fs.readFileSync(new URL(file, dir), 'utf8'), /claude|opencode/i, file);
 });
