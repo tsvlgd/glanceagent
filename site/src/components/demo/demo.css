@@ -2,7 +2,6 @@
    glyphs with a 4px dot, 44px tiles, 13px tile radius, 20px card radius. */
 
 .ga { --wall: #cdd5e2; --win: #f6f6f7; --term: #23272f; }
-@media (prefers-color-scheme: dark) { .ga { --wall: #2a303b; --win: #2c2f36; --term: #17191e; } }
 
 .ga-stage {
   position: relative; overflow: hidden; isolation: isolate;
@@ -34,6 +33,7 @@
 .ga-m { display: inline-grid; place-items: center; }
 .ga-m-work { animation: ga-work 380ms ease-in-out infinite alternate; }
 .ga-m-attention { animation: ga-hop 750ms linear 4; }
+.ga-m-ask { animation: ga-hop 750ms linear infinite; }
 @keyframes ga-work { from { transform: translateY(0); } to { transform: translateY(calc(-1 * var(--amp))); } }
 @keyframes ga-hop {
   0% { transform: translateY(0); animation-timing-function: ease-out; }
@@ -57,16 +57,19 @@
 .ga-tile-face img { width: 24px; height: 24px; }
 
 /* Terminal window */
-.ga-win { position: absolute; z-index: 2; left: 3.5%; top: calc(34px + 5%); width: 58%; bottom: 6%; display: flex; flex-direction: column; overflow: hidden; border-radius: 12px; background: var(--term); box-shadow: 0 18px 50px rgba(10, 14, 22, 0.32), 0 0 0 1px rgba(0, 0, 0, 0.12); }
+/* Sized to its content (head, tabs, a few log lines, the question, the
+   prompt) and centred on the wallpaper, so no empty dark block dominates. */
+.ga-win { --win-h: clamp(300px, 64%, 400px); position: absolute; z-index: 2; left: 3.5%; top: calc(34px + (100% - 34px - var(--win-h)) / 2); width: 58%; height: var(--win-h); display: flex; flex-direction: column; overflow: hidden; border-radius: 12px; background: var(--term); box-shadow: 0 18px 50px rgba(10, 14, 22, 0.32), 0 0 0 1px rgba(0, 0, 0, 0.12); }
 .ga-win-head { display: flex; align-items: center; justify-content: center; position: relative; height: 38px; flex: none; background: var(--win); color: var(--ink); font-weight: 700; font-size: 0.8125rem; }
-@media (prefers-color-scheme: light) { .ga-win-head { color: #20242c; } }
+.ga-win-head { color: #20242c; }
 .ga-win-btn { position: absolute; right: 8px; top: 7px; width: 24px; height: 24px; border: 0; border-radius: 50%; display: grid; place-items: center; background: rgba(120, 130, 145, 0.18); cursor: pointer; color: inherit; padding: 0; }
 .ga-win-btn svg { width: 14px; height: 14px; fill: currentColor; }
 .ga-tabs { display: flex; gap: 4px; padding: 0 8px 6px; background: var(--win); flex: none; }
 .ga-tab { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 7px; height: 30px; border: 0; border-radius: 8px; background: none; color: var(--ink-2); font: 600 0.78rem/1 var(--sans); cursor: pointer; white-space: nowrap; overflow: hidden; }
-@media (prefers-color-scheme: light) { .ga-tab { color: #434a57; } .ga-tab[aria-selected="true"] { color: #20242c; } }
+.ga-tab { color: #434a57; } .ga-tab[aria-selected="true"] { color: #20242c; }
 .ga-tab[aria-selected="true"] { background: rgba(120, 130, 145, 0.2); color: var(--ink); }
-.ga-tab-agent { font-weight: 500; opacity: 0.7; }
+/* Solid colours, not opacity, so the label keeps 4.5:1 on the tab strip. */
+.ga-tab-agent { font-weight: 500; color: #525965; }
 .ga-term { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; gap: 3px; padding: 12px 16px; font-family: var(--mono); font-size: 0.78rem; color: #d5dae3; }
 .ga-line { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ga-line-info { color: #8b94a3; } .ga-line-prompt { color: #ffffff; font-weight: 600; } .ga-line-tool { color: #c3cad6; }
@@ -125,12 +128,6 @@
 .ga-row-name .ga-chip { margin-left: 4px; }
 .ga-row-logo { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: #f7f8fb; }
 .ga-row-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-@media (prefers-color-scheme: dark) {
-  .ga-chip.is-idle { color: #c4cad5; } .ga-row .ga-chip.is-working { color: #7fd3a8; } .ga-row .ga-chip.is-waiting { color: #f0c27a; }
-  .ga-row .ga-chip.is-completed { color: #a9c1f0; } .ga-row .ga-chip.is-error { color: #f0a39e; }
-  .ga-card .ga-chip.is-idle { color: #4b5563; }
-}
-
 /* Phone: the window takes the lower half, tiles the upper desktop. */
 @media (max-width: 640px) {
   .ga-stage { aspect-ratio: auto; height: 600px; min-height: 0; border-radius: 14px; }

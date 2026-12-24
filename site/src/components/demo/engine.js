@@ -6,6 +6,7 @@
 
 import {SessionStore} from '@glance-core/store.js';
 import {State, STATE_LABEL, formatAgo, formatDuration} from '@glance-core/model.js';
+import {motionFor as coreMotionFor} from '@glance-core/attention.js';
 import {isParked, release} from '@glance-core/roaming.js';
 
 export {State, STATE_LABEL, formatAgo, formatDuration, isParked, release};
@@ -55,12 +56,7 @@ export function notificationText(kind, s) {
   }
 }
 
-export function motionFor(agg) {
-  if (!agg) return 'none';
-  if (agg.state === State.WORKING) return 'work';
-  if (!agg.acknowledged && (agg.state === State.WAITING || agg.state === State.COMPLETED || agg.state === State.ERROR)) return 'attention';
-  return 'none';
-}
+export const motionFor = (agg) => (agg ? coreMotionFor(agg) : 'none');
 
 export class DemoEngine {
   constructor({onChange = () => {}, onNotify = () => {}} = {}) {
@@ -121,6 +117,33 @@ export class DemoEngine {
     this.emit('opencode', 'session_start', {ts: T0 - 200, reason: 'startup', ...r});
     this.emit('opencode', 'prompt', {ts: T0 - 20, detail: AGENTS[1].task, ...r});
     this.emit('opencode', 'tool_start', {ts: T0 - 5, detail: 'Read routes/sessions.ts', tool: 'read', ...r});
+  }
+
+  // The hero tour's opening picture: Claude Code finished and seen, OpenCode
+  // at work. Replayed at fixed times on first render (server and browser
+  // agree), or live when the visitor asks for the tour again.
+  tourOpening({replaying = true} = {}) {
+    const r = {replaying};
+    const at = (d) => (replaying ? T0 + d : this.now());
+    for (const a of AGENTS) {
+      this.clear(a.provider);
+      this.emit(a.provider, 'session_start', {reason: 'clear', detail: 'clear', ts: at(-60), ...r});
+    }
+    this.emit('claude-code', 'prompt', {ts: at(-50), detail: 'Run the test suite', ...r});
+    this.emit('claude-code', 'tool_start', {ts: at(-48), detail: 'Run npm test', tool: 'Bash', ...r});
+    this.emit('claude-code', 'tool_end', {ts: at(-20), tool: 'Bash', ...r});
+    this.emit('claude-code', 'turn_complete', {ts: at(-18), ...r});
+    this.acknowledge('claude-code');
+    // A little history, so the terminal reads as one in use.
+    this.emit('opencode', 'prompt', {ts: at(-58), detail: 'Rename the user model', ...r});
+    this.emit('opencode', 'tool_start', {ts: at(-56), detail: 'Edit models/user.ts', tool: 'edit', ...r});
+    this.emit('opencode', 'tool_end', {ts: at(-40), tool: 'edit', ...r});
+    this.emit('opencode', 'tool_start', {ts: at(-38), detail: 'Edit routes/users.ts', tool: 'edit', ...r});
+    this.emit('opencode', 'tool_end', {ts: at(-30), tool: 'edit', ...r});
+    this.emit('opencode', 'turn_complete', {ts: at(-28), ...r});
+    this.acknowledge('opencode');
+    this.emit('opencode', 'prompt', {ts: at(-15), detail: AGENTS[1].task, ...r});
+    this.emit('opencode', 'tool_start', {ts: at(-5), detail: 'Read routes/sessions.ts', tool: 'read', ...r});
   }
 
   session(provider) {
