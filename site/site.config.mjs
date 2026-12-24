@@ -3,15 +3,15 @@
 
 export const site = {
   name: 'GlanceAgent',
-  // Placeholder until a domain is chosen. Used for canonical and OG URLs.
+  // Used for canonical and OG URLs.
   // Override at build time with SITE_URL (the GitHub Pages workflow does).
-  url: process.env.SITE_URL || 'https://glanceagent.example',
+  url: process.env.SITE_URL || 'https://tsvlgd.github.io',
   // Path prefix when served from a subfolder, e.g. /glanceagent/ on
   // GitHub Pages. Override with BASE_PATH.
   base: process.env.BASE_PATH || '/',
   repoUrl: 'https://github.com/tsvlgd/glanceagent',
   repoDir: 'glanceagent',
-  title: 'GlanceAgent: your coding agents, at a glance',
+  title: 'GlanceAgent: know when your AI agents need you',
   description:
     'A GNOME Shell extension that shows what your Claude Code and OpenCode sessions are doing as small moving icons in the top bar and on the desktop.',
   // Promo video. Leave src empty to leave the section out of the page.

@@ -1,7 +1,9 @@
 ---
+import 'lenis/dist/lenis.css';
 import Base from '../layouts/Base.astro';
 import TopBar from '../components/TopBar.astro';
-import GlanceDemo from '../components/demo/GlanceDemo.jsx';
+import HeroLive from '../components/demo/HeroLive.tsx';
+import {GlanceScene, QuestionScene, TileScene} from '../components/features/FeatureScenes.tsx';
 import {site} from '../../site.config.mjs';
 
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
@@ -9,180 +11,220 @@ const logo = {claude: `${base}logos/claude-code.svg`, opencode: `${base}logos/op
 const videoSrc = site.video.src ? (/^https?:/.test(site.video.src) ? site.video.src : `${base}${site.video.src}`) : '';
 const videoPoster = site.video.poster ? (/^https?:/.test(site.video.poster) ? site.video.poster : `${base}${site.video.poster}`) : undefined;
 
-const states = [
-  {key: 'idle', name: 'Idle', means: 'Open, with nothing to do.', moves: 'Still. Idle sessions are hidden by default, so only active agents take space.', agent: 'claude', motion: ''},
-  {key: 'working', name: 'Working', means: 'Reading, editing, running tools.', moves: 'Bobs gently up and down for as long as the agent works.', agent: 'opencode', motion: 'moves-work'},
-  {key: 'waiting', name: 'Waiting for you', means: 'Asks for approval or an answer.', moves: 'Hops four times and says “need you!”, then rests.', agent: 'claude', motion: 'moves-hop', bubble: 'need you!'},
-  {key: 'completed', name: 'Completed', means: 'Finished its turn.', moves: 'Hops four times and says “done!”, then returns to idle after three minutes.', agent: 'opencode', motion: 'moves-hop', bubble: 'done!'},
-  {key: 'error', name: 'Error', means: 'Stopped on an error.', moves: 'Hops four times and says “oops, an error”.', agent: 'claude', motion: 'moves-hop', bubble: 'oops, an error'},
+const also: [string, string][] = [
+  ['Drag to arrange', 'Order icons along the top bar'],
+  ['Park your tiles', 'Drop them anywhere'],
+  ['Many sessions', 'A count beside each icon'],
+  ['Hover status', 'A quick summary'],
+  ['Hide idle agents', 'Only what is active'],
+  ['Crash alerts', 'Know when a session dies'],
+  ['Never steals focus', 'Keep typing'],
+  ['Your terminal', 'Pick the command it opens'],
+  ['Reduced motion', 'Respects your setting'],
+  ['Preview installs', 'See every change first'],
+  ['Health check', 'Finds what is not working'],
+  ['Runs locally', 'No account, no cloud'],
+];
+
+const fresh: [string, string][] = [
+  ['It keeps asking', 'The icon hops until you answer, so a waiting agent is hard to miss.'],
+  ['It gets through', 'Approvals also show over fullscreen apps and Do Not Disturb. You can switch that off.'],
+  ['It says what it is doing', 'The card uses plain sentences instead of raw commands.'],
+  ['It can check itself', 'One command finds what is not working and tells you how to fix it.'],
+];
+const next: [string, string][] = [
+  ['First beta', 'One file to download, no git needed.'],
+  ['More terminals', 'Straight to the right tab in Ptyxis, Kitty, Console and tmux.'],
+  ['Badges on the icons', 'See at a glance if it is an approval, a question or an error.'],
+  ['GNOME extensions site', 'Install and update it like any other extension.'],
 ];
 
 const install = [
-  {cmd: `git clone ${site.repoUrl}.git`, note: ''},
-  {cmd: `cd ${site.repoDir}`, note: ''},
-  {cmd: './glanceagent install --dry-run', note: 'show what would change'},
-  {cmd: './glanceagent install', note: 'install for the agents you use'},
-  {cmd: '~/.local/bin/glanceagent doctor', note: 'check that everything works'},
+  `git clone ${site.repoUrl}.git`,
+  `cd ${site.repoDir}`,
+  './glanceagent install',
 ];
-const installText = install.map((l) => l.cmd).join('\n');
+const installText = install.join('\n');
 
 const faq = [
-  {q: 'Which desktops and versions does it run on?', a: 'GlanceAgent is a GNOME Shell extension. It runs on GNOME 46 to 51 with Wayland and is developed on Ubuntu 24.04. Indicators use the primary monitor.'},
-  {q: 'Will it keep interrupting me?', a: 'No. Each session gets at most one notification, which is replaced rather than stacked. A finished turn only notifies if it ran for 15 seconds or more, and nothing pops up while you are already looking at that session. The hops stop after four.'},
-  {q: 'What does the installer change?', a: 'Only what you ask for. --extension copies the extension into ~/.local/share/gnome-shell/extensions and enables it. --claude adds hook entries to ~/.claude/settings.json after writing a timestamped backup, keeps your existing hooks, and adds nothing on a second run. --opencode copies one plugin file. Run any step with --dry-run first to see the exact changes.'},
-  {q: 'Does it send my data anywhere?', a: 'No. The hook and the plugin append events to a file under $XDG_RUNTIME_DIR, which lives in memory, and the extension reads them on the same machine. Nothing runs as root.'},
-  {q: 'Which terminals does Open in Terminal support?', a: 'It raises the window that runs the session. In GNOME Terminal it also switches to the exact tab.'},
-  {q: 'Does it slow my desktop down?', a: 'The icons and the card cost very little. Roaming tiles on the empty desktop use a few percent of one core while they move; turn them off with the desktop-play setting if that matters to you.'},
-  {q: 'How do I remove it?', a: 'Run glanceagent uninstall (add --dry-run to preview). It removes the extension and its settings, only its own hook entries, the plugin file and the event folder, then you log out and back in.'},
-  {q: 'What does it cost?', a: 'Nothing. GlanceAgent is free software under the GNU General Public License, version 2 or later, the same terms as GNOME Shell.'},
+  {q: 'Which Linux desktops does it work on?', a: 'GNOME 46 to 51 on Wayland. Every change is checked on Ubuntu, Fedora, Debian and Arch.'},
+  {q: 'Can I approve a request from the icon?', a: 'Not yet. The card shows the question and takes you to the terminal, where you answer as usual.'},
+  {q: 'Is it finished?', a: 'It works today and is in active development. If something is off, open an issue on GitHub.'},
+  {q: 'What does the installer change?', a: 'It adds the extension and connects the agents it finds. Your Claude Code settings are backed up first. Add --dry-run to see every change before it happens.'},
+  {q: 'No icon after installing?', a: 'Log out and back in once, then send your agent a message. Still nothing? Run ~/.local/bin/glanceagent doctor and it tells you what to fix.'},
+  {q: 'Does it send my data anywhere?', a: 'No. Everything stays on your computer, and nothing runs as root.'},
+  {q: 'Will it slow my desktop down?', a: 'The icons are light. Desktop tiles use some processor time while they roam, and you can switch roaming off.'},
+  {q: 'How do I remove it?', a: 'Run ~/.local/bin/glanceagent uninstall, then log out and back in. It removes only what it added.'},
 ];
 ---
 <Base>
   <TopBar />
-  <main id="main">
-    <section class="hero" id="top">
-      <div class="hero-in wrap">
-        <div class="hero-copy">
-          <p class="kicker">A GNOME Shell extension for coding agents</p>
-          <h1>Your coding agents, at a glance.</h1>
-        </div>
-        <div class="hero-side">
-          <p class="lede">A small live icon for every Claude Code and OpenCode session, in the top bar and on your desktop. It bobs while the agent works, hops when it needs you, and goes still when there is nothing to do. Try it below.</p>
+  <main id="main" class="frame">
+    <section class="hero wrap" id="top" aria-labelledby="hero-h">
+      <div class="hero-grid">
+        <h1 id="hero-h">Know when your AI agents need you.</h1>
+        <div class="hero-aside">
+          <p class="lede">GlanceAgent watches your Claude Code and OpenCode sessions from the Linux top bar. Spot who needs you, read the question, and jump to the terminal.</p>
           <div class="ctas">
-            <a class="btn btn-primary" href="#install">Install from source</a>
-            <a class="btn" href={site.repoUrl}>View on GitHub</a>
+            <a class="btn btn-primary" href="#install">Get started free</a>
+            <a class="btn btn-glass" href={site.repoUrl}>
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.290 6.530 5.470 7.590.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.530-.49-2.690-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.070-1.870 3.750-3.650 3.950.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+              View on GitHub
+            </a>
           </div>
+          <p class="trust">Free and open source · Linux with GNOME</p>
+          <p class="compat">
+            <span class="compat-label">Works with</span>
+            <span class="compat-item glass"><img src={logo.claude} alt="" width="18" height="18" />Claude Code</span>
+            <span class="compat-item glass"><img src={logo.opencode} alt="" width="18" height="18" />OpenCode</span>
+          </p>
         </div>
-      </div>
-      <div class="wrap demo-wrap">
-        <GlanceDemo client:load base={base} />
-      </div>
-      <div class="compat wrap">
-        <span class="compat-label">Works with</span>
-        <span class="compat-item"><img src={logo.claude} alt="" width="22" height="22" />Claude Code</span>
-        <span class="compat-item"><img src={logo.opencode} alt="" width="22" height="22" class="logo-on-light" />OpenCode</span>
-        <span class="compat-meta">Free software under the GPL, version 2 or later. For GNOME 46 to 51 on Wayland.</span>
       </div>
     </section>
 
-    <section class="section" id="states" aria-labelledby="states-h">
-      <div class="wrap">
-        <div class="section-head">
-          <div class="head-title"><p class="kicker">Five states</p><h2 id="states-h">Motion tells you the state before you read a word.</h2></div>
-          <p>Each session gets a coloured dot and a way of moving. Out of the corner of your eye, a bob means busy and a hop means it is your turn.</p>
-        </div>
-        <ol class="states">
-          {states.map((s) => (
-            <li class:list={['state', `is-${s.key}`]}>
-              <div class="state-stage">
-                {s.bubble && <span class="bubble state-bubble" aria-hidden="true">{s.bubble}</span>}
-                <span class:list={['tile', s.motion]}>
-                  <img src={logo[s.agent]} alt="" width="24" height="24" />
-                </span>
-                <span class="dot state-dot"></span>
-              </div>
-              <h3>{s.name}</h3>
-              <p class="state-means">{s.means}</p>
-              <p class="state-moves">{s.moves}</p>
-            </li>
-          ))}
-        </ol>
-      </div>
+    <section class="demo wrap" aria-label="Live demo">
+      <p class="demo-cap"><span class="live-dot" aria-hidden="true"></span>Try it live. Click the bouncing icon in the top bar.</p>
+      <HeroLive client:load base={base} />
     </section>
 
-    <section class="section" id="how" aria-labelledby="how-h">
-      <div class="wrap">
-        <div class="section-head">
-          <div class="head-title"><p class="kicker">How it works</p><h2 id="how-h">Small parts, all on your machine.</h2></div>
-          <p>On Wayland only the compositor may draw above other windows or raise another app's window, so the display part is a GNOME Shell extension. Everything else is a few plain files.</p>
+    <section class="section wrap" id="features" aria-labelledby="features-h" data-reveal>
+      <h2 class="label" id="features-h">Features</h2>
+      <div class="features">
+        <article class="feat glass" data-item>
+          <div class="feat-copy">
+            <h3>Every agent, at a glance</h3>
+            <p>Each agent gets an icon in your top bar. Busy, done, needs you or failed: you can tell without reading a word.</p>
+          </div>
+          <div class="feat-shot"><GlanceScene client:idle base={base} /></div>
+        </article>
+
+        <article class="feat glass" data-item>
+          <div class="feat-copy">
+            <h3>See the question, jump to it</h3>
+            <p>Click an icon to read what the agent is asking, then jump to its terminal.</p>
+          </div>
+          <div class="feat-shot"><QuestionScene client:idle base={base} /></div>
+        </article>
+
+        <article class="feat glass" data-item>
+          <div class="feat-copy">
+            <h3>Alerts without the noise</h3>
+            <p>One alert per agent, never a pile. Quick tasks stay silent, and nothing pings while you are already looking.</p>
+          </div>
+          <div class="feat-shot">
+            <div class="notes" aria-hidden="true">
+              <div class="note"><img src={logo.claude} alt="" width="22" height="22" /><span><b>Claude Code needs your approval</b><small>auth-service</small></span><time>now</time></div>
+              <div class="note note-old"><img src={logo.opencode} alt="" width="22" height="22" /><span><b>OpenCode finished</b><small>api-docs</small></span><time>2m</time></div>
+            </div>
+          </div>
+        </article>
+
+        <article class="feat glass" data-item>
+          <div class="feat-copy">
+            <h3>They live on your desktop too</h3>
+            <p>Agents show up as tiles on your empty desktop. Let them roam, or drag one to park it.</p>
+          </div>
+          <div class="feat-shot"><TileScene client:idle base={base} /></div>
+        </article>
+      </div>
+
+      <h2 class="label label-gap" id="also-h">Also includes</h2>
+      <ul class="also" aria-labelledby="also-h">
+        {also.map(([k, d]) => (<li class="glass-pill"><b>{k}</b>{d && <span>{d}</span>}</li>))}
+      </ul>
+    </section>
+
+    <section class="section wrap" id="next" aria-labelledby="next-h" data-reveal>
+      <h2 class="label" id="next-h">New, and coming next</h2>
+      <div class="news">
+        <div class="news-col glass" data-item>
+          <h3>New</h3>
+          <dl>{fresh.map(([k, d]) => (<div><dt>{k}</dt><dd>{d}</dd></div>))}</dl>
         </div>
-        <ol class="flow">
-          <li><span class="flow-n">1</span><h3>Your agent reports</h3><p>A Claude Code hook or an OpenCode plugin turns each agent event into one normalized event.</p></li>
-          <li><span class="flow-n">2</span><h3>One line, in memory</h3><p>The event is appended as a JSON line to a spool file under <code>$XDG_RUNTIME_DIR</code>. It never touches the disk.</p></li>
-          <li><span class="flow-n">3</span><h3>GNOME Shell listens</h3><p>The extension watches that folder, replays it after a restart, and turns events into session states.</p></li>
-          <li><span class="flow-n">4</span><h3>You glance</h3><p>Icons, the card and notifications follow the state. A slow sweep notices agents that exit without saying goodbye.</p></li>
-        </ol>
-        <ul class="assurances">
-          <li><span>Nothing runs as root, and no system packages are installed.</span></li>
-          <li><span>Every install step is opt in and has a <code>--dry-run</code>.</span></li>
-          <li><span>Your Claude Code settings are backed up before any hook is added.</span></li>
-          <li><span>Turn animations off in GNOME and every icon goes still.</span></li>
-        </ul>
+        <div class="news-col glass" data-item>
+          <h3>Coming next</h3>
+          <dl>{next.map(([k, d]) => (<div><dt>{k}</dt><dd>{d}</dd></div>))}</dl>
+        </div>
       </div>
     </section>
 
     {videoSrc && (
-      <section class="section" id="video" aria-labelledby="video-h">
-        <div class="wrap">
-          <div class="section-head">
-            <div class="head-title"><p class="kicker">See it move</p><h2 id="video-h">Forty eight seconds, start to finish.</h2></div>
-            <p>From a busy afternoon of switching windows to the one click that takes you to the prompt that is waiting.</p>
-          </div>
-          <div class="video-frame">
-            <video controls preload="none" playsinline poster={videoPoster} src={videoSrc}>
-              <a href={videoSrc}>Download the video</a>
-            </video>
-          </div>
+      <section class="section wrap" id="video" aria-labelledby="video-h" data-reveal>
+        <div class="head-center">
+          <h2 id="video-h">See it in action.</h2>
+        </div>
+        <div class="video-frame glass">
+          <video controls preload="none" playsinline poster={videoPoster} src={videoSrc}>
+            <a href={videoSrc}>Download the video</a>
+          </video>
         </div>
       </section>
     )}
 
-    <section class="section" id="install" aria-labelledby="install-h">
-      <div class="wrap install">
+    <section class="section wrap" id="install" aria-labelledby="install-h" data-reveal>
+      <div class="install glass" data-item>
         <div class="install-copy">
-          <p class="kicker">Install</p>
-          <h2 id="install-h">Clone it, install the parts you use, log in again.</h2>
-          <p>You need GNOME 46 to 51 on Wayland, Python 3, and Claude Code or OpenCode 2.</p>
-          <ol class="after">
-            <li>Run the install commands.</li>
-            <li>Log out and back in once, so GNOME Shell loads the extension.</li>
-            <li>Start a new Claude Code session, or restart the OpenCode server with <code>opencode serve --service</code>.</li>
-          </ol>
-          <p class="uninstall">To remove everything later: <code>~/.local/bin/glanceagent uninstall</code></p>
+          <h2 id="install-h">Up and running in three commands</h2>
+          <p>Clone, install, log out and back in. Your agents show up on their own.</p>
+          <p class="install-note">Needs the GNOME desktop and Claude Code or OpenCode.</p>
         </div>
         <div class="terminal">
           <div class="terminal-head">
-            <span>Terminal</span>
+            <span class="term-dots" aria-hidden="true"><i></i><i></i><i></i></span>
             <button class="copy" type="button" data-copy={installText}>Copy</button>
           </div>
-          <pre><code>{install.map((l) => (
-            <span class="line"><span class="prompt" aria-hidden="true">$ </span>{l.cmd}{l.note && <span class="comment">  # {l.note}</span>}</span>
-          ))}</code></pre>
+          <pre><code>{install.map((l) => (<span class="line"><span class="prompt" aria-hidden="true">$ </span>{l}</span>))}</code></pre>
         </div>
       </div>
     </section>
 
-    <section class="section" id="faq" aria-labelledby="faq-h">
-      <div class="wrap faq-wrap">
-        <div class="head-title"><p class="kicker">FAQ</p><h2 id="faq-h">Questions, answered plainly.</h2></div>
-        <div class="faq">
-          {faq.map((f) => (
-            <details>
-              <summary>{f.q}</summary>
-              <p>{f.a}</p>
-            </details>
-          ))}
-        </div>
+    <section class="section wrap" id="faq" aria-labelledby="faq-h" data-reveal>
+      <div class="head-center">
+        <h2 id="faq-h">Questions</h2>
+      </div>
+      <div class="faq glass" data-item>
+        {faq.map((f) => (
+          <details>
+            <summary>{f.q}</summary>
+            <p>{f.a}</p>
+          </details>
+        ))}
       </div>
     </section>
   </main>
 
-  <footer class="footer">
-    <div class="wrap footer-in">
-      <div class="footer-top">
-        <span class="brand-foot"><img src={`${base}favicon.svg`} alt="" width="20" height="20" />GlanceAgent</span>
-        <nav aria-label="Footer">
-          <a href={site.repoUrl}>Source on GitHub</a>
-          <a href={`${site.repoUrl}/blob/main/docs/INSTALL.md`}>Guide</a>
-          <a href={`${site.repoUrl}/blob/main/LICENSE`}>License</a>
-        </nav>
+  <footer class="footer wrap">
+    <div class="foot glass">
+      <div class="foot-brand">
+        <span class="brand-foot"><img src={`${base}favicon.svg`} alt="" width="24" height="24" />GlanceAgent</span>
+        <p>Know when your AI agents need you.</p>
+        <a class="btn btn-primary foot-cta" href="#install">Get started free</a>
       </div>
-      <p>Free software under the GNU General Public License, version 2 or later.</p>
-      <p>GlanceAgent is an independent project, not affiliated with Anthropic or OpenCode. Claude, Claude Code and OpenCode and their logos are trademarks of their owners.</p>
+      <nav class="foot-nav" aria-label="Footer">
+        <div>
+          <h3>Product</h3>
+          <a href="#features">Features</a>
+          <a href="#next">Coming next</a>
+          <a href="#install">Install</a>
+          <a href="#faq">FAQ</a>
+        </div>
+        <div>
+          <h3>Project</h3>
+          <a href={site.repoUrl}>Source on GitHub</a>
+          <a href={`${site.repoUrl}/blob/main/docs/INSTALL.md`}>Install guide</a>
+          <a href={`${site.repoUrl}/issues`}>Report a problem</a>
+          <a href={`${site.repoUrl}/blob/main/LICENSE`}>License</a>
+        </div>
+      </nav>
     </div>
+    <p class="legal">Free software under the GNU General Public License, version 2 or later. GlanceAgent is an independent project, not affiliated with Anthropic or OpenCode. Claude, Claude Code and OpenCode and their logos are trademarks of their owners.</p>
   </footer>
 
   <script>
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const whenIdle = (fn: () => void, timeout = 1500) =>
+      'requestIdleCallback' in window ? requestIdleCallback(fn, {timeout}) : setTimeout(fn, 300);
+
     for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-copy]')) {
       btn.addEventListener('click', async () => {
         try {
@@ -194,115 +236,154 @@ const faq = [
         setTimeout(() => { btn.textContent = 'Copy'; }, 1800);
       });
     }
+
+    // Smooth scrolling (Lenis) and scroll reveals (GSAP ScrollTrigger).
+    // Loaded after the page settles so they never delay the first paint, and
+    // skipped entirely for visitors who ask for reduced motion.
+    if (!reduceMotion) {
+      whenIdle(async () => {
+        const [{gsap}, {ScrollTrigger}, {default: Lenis}] = await Promise.all([
+          import('gsap'), import('gsap/ScrollTrigger'), import('lenis'),
+        ]);
+        gsap.registerPlugin(ScrollTrigger);
+        const lenis = new Lenis({anchors: {offset: -72}});
+        lenis.on('scroll', ScrollTrigger.update);
+        gsap.ticker.add((t) => lenis.raf(t * 1000));
+        gsap.ticker.lagSmoothing(0);
+        for (const section of document.querySelectorAll<HTMLElement>('[data-reveal]')) {
+          if (section.getBoundingClientRect().top < window.innerHeight) continue; // already seen
+          const head = section.querySelector('.head-center');
+          const items = section.querySelectorAll('[data-item]');
+          const tl = gsap.timeline({scrollTrigger: {trigger: section, start: 'top 82%', once: true}});
+          if (head) tl.from(head, {y: 24, autoAlpha: 0, duration: 0.7, ease: 'power3.out'});
+          if (items.length) tl.from(items, {y: 36, autoAlpha: 0, duration: 0.8, ease: 'power3.out', stagger: 0.08}, head ? '-=0.45' : 0);
+        }
+      });
+    }
   </script>
 </Base>
 
 <style>
-  /* Hero */
-  .hero { padding-bottom: 0; }
-  .hero-in {
-    display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
-    gap: 24px 64px; align-items: end;
-    padding-top: clamp(40px, 6vw, 88px); padding-bottom: clamp(28px, 3.5vw, 44px);
+  /* Hero: the claim on the left, what it is and what to do on the right. */
+  .hero { padding-top: clamp(40px, 7vw, 96px); padding-bottom: clamp(28px, 4vw, 52px); }
+  .hero-grid { display: grid; gap: 28px 56px; align-items: end; }
+  .hero-aside { display: grid; gap: 18px; padding-bottom: 6px; }
+  h1 { font-size: clamp(2.5rem, 1.1rem + 4.1vw, 4.75rem); line-height: 1.04; padding-bottom: 0.14em; letter-spacing: -0.045em; font-weight: 800; text-wrap: balance;
+    background: linear-gradient(100deg, var(--ink) 30%, color-mix(in oklab, var(--ink) 55%, #6a4fc8) 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .lede { font-size: var(--step-1); line-height: 1.5; color: var(--ink-2); max-width: 34em; text-wrap: pretty; }
+  .ctas { display: flex; flex-wrap: wrap; gap: 12px; }
+  .btn-glass { background: var(--glass-strong); border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow); }
+  .btn-glass:hover { background: var(--glass-strong); filter: brightness(1.03); }
+  .trust { font-size: var(--step--1); color: var(--muted); }
+  @media (min-width: 901px) {
+    .hero-grid { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+    h1 { max-width: 9.2em; }
   }
-  h1 { font-size: clamp(2.5rem, 1.2rem + 3.6vw, 4.75rem); line-height: 1.0; letter-spacing: -0.045em; font-weight: 770; max-width: 11em; text-wrap: balance; }
-  .lede { font-size: var(--step-1); line-height: 1.5; color: var(--ink-2); max-width: 31em; }
-  .ctas { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
-  .demo-wrap { padding-bottom: clamp(40px, 5vw, 64px); }
-  .compat-meta { margin-left: auto; font-size: var(--step--1); color: var(--muted); }
-  .compat { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 32px; padding-top: 26px; padding-bottom: 26px; border-top: 1px solid var(--line); }
-  .compat-label { font-size: var(--step--1); color: var(--muted); font-weight: 600; }
-  .compat-item { display: inline-flex; align-items: center; gap: 10px; font-weight: 650; }
-  .compat-item img { width: 22px; height: 22px; }
-  @media (prefers-color-scheme: dark) { .logo-on-light { background: #f7f8fb; border-radius: 6px; padding: 3px; width: 28px !important; height: 28px !important; } }
 
-  /* States */
-  .states { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; border-top: 1px solid var(--line-strong); }
-  .state { padding: 28px 24px 8px 0; }
-  .state + .state { padding-left: 24px; border-left: 1px solid var(--line); }
-  .state-stage { position: relative; display: flex; align-items: center; gap: 10px; height: 104px; padding-top: 40px; }
-  .state-dot { width: 7px; height: 7px; }
-  .state-bubble { position: absolute; top: 0; left: 0; font-size: 0.8125rem; }
-  .state h3 { display: flex; align-items: center; gap: 8px; font-size: 1.125rem; letter-spacing: -0.01em; margin: 18px 0 6px; color: var(--state-ink); }
-  .state-means { font-weight: 600; color: var(--ink); }
-  .state-moves { margin-top: 8px; color: var(--muted); font-size: 0.95rem; line-height: 1.55; }
+  /* Demo: the desktop is the shot, straight on the page. */
+  .demo { padding-bottom: clamp(16px, 2.5vw, 28px); }
+  .demo-cap { display: flex; align-items: center; justify-content: center; gap: 10px; font-weight: 600; font-size: 0.9375rem; color: var(--ink-2); margin: 0 4px 6px; }
+  .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--working); box-shadow: 0 0 0 0 var(--working); animation: live 2s ease-out infinite; }
+  @keyframes live { 0% { box-shadow: 0 0 0 0 rgba(63, 168, 119, 0.5); } 100% { box-shadow: 0 0 0 10px rgba(63, 168, 119, 0); } }
+  .compat { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+  .compat-label { font-size: 0.875rem; font-weight: 600; color: var(--muted); margin-right: 4px; }
+  .compat-item { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; border-radius: 999px; font-weight: 650; font-size: 0.9375rem; }
+  .compat-item img { width: 18px; height: 18px; border-radius: 4px; background: #f7f8fb; }
 
-  .head-title .kicker, .install-copy > .kicker { font-size: var(--step--1); line-height: 1.4; color: var(--muted); font-weight: 650; margin-bottom: 14px; }
+  /* Shared section heading */
+  .head-center { text-align: center; max-width: 40rem; margin: 0 auto clamp(20px, 3vw, 36px); }
+  .head-center h2 { font-size: var(--step-2); line-height: 1.08; letter-spacing: -0.035em; font-weight: 780; text-wrap: balance; }
+  .head-center p { margin-top: 14px; font-size: var(--step-1); line-height: 1.5; color: var(--ink-2); text-wrap: pretty; }
 
-  /* Flow */
-  .flow { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px; counter-reset: none; }
-  .flow li { position: relative; padding-top: 22px; border-top: 2px solid var(--ink); }
-  .flow-n { font-size: 0.875rem; font-weight: 650; color: var(--muted); font-variant-numeric: tabular-nums; }
-  .flow h3 { font-size: 1.125rem; letter-spacing: -0.01em; margin: 10px 0 8px; }
-  .flow p { color: var(--ink-2); font-size: 0.97rem; }
-  .flow code, .assurances code, .install code { font-size: 0.86em; background: var(--quiet); padding: 1px 6px; border-radius: 6px; overflow-wrap: anywhere; }
-  .assurances { list-style: none; padding: 0; margin-top: 56px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 40px; }
-  .assurances code { white-space: nowrap; }
-  .assurances li { display: flex; gap: 12px; align-items: baseline; color: var(--ink); font-weight: 550; }
-  .assurances li::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--working); transform: translateY(-1px); }
+  /* Features: four cards, each with a small piece of the real UI */
+  .label { text-align: center; font-size: 0.8125rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); margin-bottom: 20px; }
+  .label-gap { margin-top: clamp(36px, 5vw, 56px); }
+  .features { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; max-width: 1040px; margin: 0 auto; }
+  .feat { display: flex; flex-direction: column; padding: 24px; }
+  .feat h3 { font-size: 1.1875rem; letter-spacing: -0.015em; margin-bottom: 6px; }
+  .feat p { color: var(--ink-2); font-size: 0.96875rem; line-height: 1.55; max-width: 34em; }
+  .feat { padding: 0; overflow: hidden; }
+  .feat-copy { padding: 24px 24px 4px; }
+  .feat-shot { margin-top: auto; }
+  .feat-shot :global(.ss-fit) { margin-inline: auto; }
 
-  /* Video */
-  .video-frame { border-radius: var(--radius-card); overflow: hidden; background: #000; box-shadow: var(--shadow-card); aspect-ratio: 16 / 9; }
+  /* Alerts: the newest one in front, the older one fading behind it. */
+  .notes { display: grid; align-content: center; justify-items: center; gap: 10px; min-height: 236px; padding: 20px 24px 28px; }
+  .note { display: flex; align-items: center; gap: 12px; width: min(340px, 100%); padding: 12px 14px; border-radius: 14px; background: rgba(250, 250, 252, 0.98); color: #262a33; box-shadow: 0 0 0 1px oklch(0 0 0 / 0.06), 0 6px 18px rgba(24, 30, 42, 0.12); }
+  .note b { display: block; font-size: 0.875rem; line-height: 1.3; }
+  .note small { color: #5e6470; font-size: 0.8125rem; }
+  .note time { margin-left: auto; align-self: flex-start; font-size: 0.8125rem; color: #6b7280; }
+  .note-old { opacity: 0.6; transform: scale(0.97); }
+
+  /* New, and coming next */
+  .news { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; max-width: 1040px; margin: 0 auto; }
+  .news-col { padding: 24px; }
+  .news-col h3 { font-size: 1.1875rem; letter-spacing: -0.015em; margin-bottom: 14px; }
+  .news-col dl { margin: 0; display: grid; gap: 14px; }
+  .news-col dt { font-weight: 650; }
+  .news-col dd { margin: 2px 0 0; color: var(--ink-2); font-size: 0.9375rem; line-height: 1.5; text-wrap: pretty; }
+
+  /* Also includes */
+  .also { list-style: none; padding: 0; margin: 0 auto; max-width: 1040px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+  .glass-pill { display: inline-flex; align-items: baseline; gap: 8px; padding: 8px 14px; border-radius: 999px; background: var(--glass); box-shadow: var(--glass-shadow); border: 1px solid transparent; font-size: 0.875rem; }
+  .glass-pill b { font-weight: 650; color: var(--ink); }
+  .glass-pill span { color: var(--muted); font-size: 0.8125rem; }
+
+  .video-frame { border-radius: 24px; overflow: hidden; background: #000; aspect-ratio: 16 / 9; }
   .video-frame video { width: 100%; height: 100%; }
 
   /* Install */
-  .install { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: 48px 72px; align-items: start; }
-  .install h2, .faq-wrap h2 { font-size: var(--step-2); line-height: 1.08; letter-spacing: -0.03em; font-weight: 740; margin-bottom: 20px; }
-  .install-copy > p:not(.uninstall):not(.kicker) { color: var(--ink-2); font-size: var(--step-1); line-height: 1.5; }
-  .after { margin: 28px 0 0; padding-left: 1.3em; display: grid; gap: 10px; color: var(--ink-2); }
-  .after li::marker { color: var(--muted); font-family: var(--mono); font-size: 0.85em; }
-  .uninstall { margin-top: 24px; font-size: var(--step--1); color: var(--muted); }
-  .terminal { background: var(--log); color: var(--log-ink); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; box-shadow: var(--shadow-card); }
-  .terminal-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px 10px 18px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); font-size: 0.8125rem; font-weight: 600; color: #9aa3b1; }
-  .copy { font: 600 0.8125rem/1 var(--sans); color: #e6e9ef; background: rgba(255, 255, 255, 0.1); border: 0; border-radius: 8px; padding: 9px 12px; min-height: 34px; cursor: pointer; }
+  .install { max-width: 1040px; margin-inline: auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 24px 40px; align-items: center; padding: clamp(20px, 3vw, 36px); }
+  .install-copy h2 { font-size: var(--step-2); line-height: 1.08; letter-spacing: -0.035em; font-weight: 780; }
+  .install-copy p { margin-top: 14px; font-size: var(--step-1); line-height: 1.5; color: var(--ink-2); }
+  .install-copy .install-note { margin-top: 10px; font-size: var(--step--1); color: var(--muted); }
+  .terminal { min-width: 0; background: var(--log); color: var(--log-ink); border-radius: 16px; overflow: hidden; box-shadow: 0 18px 50px rgba(24, 30, 42, 0.22); }
+  .terminal-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px 8px 16px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+  .term-dots { display: inline-flex; gap: 6px; }
+  .term-dots i { width: 10px; height: 10px; border-radius: 50%; background: rgba(255, 255, 255, 0.18); }
+  .copy { font: 600 0.8125rem/1 var(--sans); color: #e6e9ef; background: rgba(255, 255, 255, 0.1); border: 0; border-radius: 8px; padding: 9px 12px; min-height: 34px; cursor: pointer; transition: background-color 120ms ease; }
   .copy:hover { background: rgba(255, 255, 255, 0.18); }
-  .terminal pre { margin: 0; padding: 20px 18px 22px; overflow-x: auto; font-size: 0.875rem; line-height: 1.85; }
+  .copy:active { transform: scale(0.97); }
+  .terminal pre { margin: 0; padding: 18px 18px 20px; overflow-x: auto; font-size: 0.875rem; line-height: 2; }
   .terminal code { background: none; padding: 0; font-size: inherit; }
   .terminal .line { display: block; }
-  .prompt { color: #6f7887; user-select: none; }
-  .comment { color: #8b94a3; }
+  .prompt { color: #8b94a3; user-select: none; }
 
   /* FAQ */
-  .faq-wrap { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: 32px 72px; align-items: start; }
-  .faq { border-top: 1px solid var(--line-strong); }
-  .faq details { border-bottom: 1px solid var(--line); }
-  .faq summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; gap: 24px; padding: 20px 0; font-weight: 650; font-size: 1.0625rem; }
+  .faq { max-width: 1040px; margin: 0 auto; padding: 8px clamp(20px, 3vw, 36px); }
+  .faq details + details { border-top: 1px solid var(--line); }
+  .faq summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; gap: 24px; padding: 20px 0; font-weight: 650; }
   .faq summary::-webkit-details-marker { display: none; }
-  .faq summary::after { content: "+"; flex: none; font-weight: 400; font-size: 1.4rem; line-height: 1; color: var(--muted); }
-  .faq details[open] summary::after { content: "\2212"; }
-  .faq details p { padding: 0 48px 22px 0; color: var(--ink-2); max-width: 40em; }
+  .faq summary::after { content: "+"; flex: none; font: 400 1.25rem/1 var(--sans); color: var(--muted); transition: transform 200ms ease; }
+  .faq details[open] summary::after { transform: rotate(45deg); }
+  .faq details p { padding: 0 48px 20px 0; color: var(--ink-2); max-width: 40em; }
 
   /* Footer */
-  .footer { border-top: 1px solid var(--line); padding: 40px 0 48px; font-size: var(--step--1); color: var(--muted); }
-  .footer-in { display: grid; gap: 10px; }
-  .footer-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
-  .brand-foot { display: inline-flex; align-items: center; gap: 10px; font-weight: 750; color: var(--ink); font-size: 1rem; }
-  .footer nav { display: flex; flex-wrap: wrap; gap: 8px 24px; }
-  .footer nav a { color: var(--ink-2); text-decoration: none; padding: 4px 0; }
-  .footer nav a:hover { color: var(--ink); text-decoration: underline; }
-
-  /* Wide screens: a calmer measure, not a wider page. */
-  @media (min-width: 1700px) { :global(html) { font-size: 112.5%; } :root { --max: 1360px; } h1 { font-size: 4.25rem; } }
-
-  @media (max-width: 1100px) {
-    .states { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 8px; }
-    .state:nth-child(4) { padding-left: 0; border-left: 0; }
-    .flow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .footer { padding-top: clamp(24px, 4vw, 48px); padding-bottom: 32px; }
+  .foot { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 32px 64px; padding: clamp(24px, 3.5vw, 40px); }
+  .foot-brand p { margin-top: 10px; color: var(--ink-2); font-size: var(--step-1); font-weight: 600; letter-spacing: -0.01em; }
+  .brand-foot { display: inline-flex; align-items: center; gap: 10px; font-weight: 780; font-size: 1.125rem; color: var(--ink); }
+  .foot-cta { margin-top: 20px; }
+  .foot-nav { display: grid; grid-template-columns: repeat(2, minmax(0, auto)); gap: 24px clamp(24px, 5vw, 56px); }
+  .foot-nav h3 { font-size: 0.8125rem; font-weight: 650; color: var(--muted); margin-bottom: 10px; }
+  .foot-nav a { display: block; padding: 4px 0; color: var(--ink-2); text-decoration: none; font-weight: 520; }
+  .legal { margin: 18px auto 0; max-width: 60rem; text-align: center; font-size: 0.8125rem; line-height: 1.6; color: var(--muted); text-wrap: balance; }
+  @media (hover: hover) {
+    .foot-nav a:hover { color: var(--ink); }
+    .feat:hover { box-shadow: var(--glass-shadow-hover); }
   }
+
   @media (max-width: 900px) {
-    .hero-in { grid-template-columns: 1fr; }
-    .compat-meta { margin-left: 0; width: 100%; }
-    .install, .faq-wrap, .assurances { grid-template-columns: 1fr; }
+    .install, .foot { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 760px) {
+    .features, .news { grid-template-columns: 1fr; }
   }
   @media (max-width: 640px) {
-    .states { grid-template-columns: 1fr; border-top: 0; }
-    .state, .state + .state { display: grid; grid-template-columns: 128px minmax(0, 1fr); column-gap: 16px; padding: 20px 0; border-left: 0; border-top: 1px solid var(--line); }
-    .state-stage { grid-row: span 3; height: 92px; padding-top: 36px; }
-    .state h3 { margin-top: 0; }
-    .state-means, .state-moves { grid-column: 2; }
-    .flow { grid-template-columns: 1fr; gap: 28px; }
+    .lede { font-size: var(--step-0); }
+    .ctas .btn { flex: 1 1 auto; }
     .faq details p { padding-right: 0; }
-    .terminal pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.8125rem; }
-    .comment { display: block; padding-left: 1.2em; }
+    .terminal pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   }
+  @media (prefers-reduced-motion: reduce) { .live-dot { animation: none; } }
 </style>

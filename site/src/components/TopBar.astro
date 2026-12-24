@@ -1,5 +1,5 @@
 ---
-// Page header. The GNOME top bar itself lives in the demo, so this stays quiet.
+// Page header: frosted glass over the gradient, three anchors and GitHub.
 import {site} from '../../site.config.mjs';
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 ---
@@ -10,8 +10,8 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
       <span>GlanceAgent</span>
     </a>
     <nav class="bar-nav" aria-label="Sections">
-      <a href="#states">States</a>
-      <a href="#how">How it works</a>
+      <a href="#features">Features</a>
+      <a href="#next">Coming next</a>
       <a href="#install">Install</a>
       <a href="#faq">FAQ</a>
     </nav>
@@ -25,18 +25,18 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 <style>
   .bar {
     position: sticky; top: 0; z-index: 20;
-    background: var(--panel);
-    -webkit-backdrop-filter: saturate(1.4) blur(18px);
-    backdrop-filter: saturate(1.4) blur(18px);
-    border-bottom: 1px solid var(--line);
+    background: var(--glass);
+    -webkit-backdrop-filter: saturate(1.5) blur(22px);
+    backdrop-filter: saturate(1.5) blur(22px);
+    border-bottom: 1px solid var(--glass-edge);
   }
   .bar-in { display: flex; align-items: center; gap: 32px; height: 60px; }
   .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 750; letter-spacing: -0.01em; text-decoration: none; font-size: 1rem; }
   .bar-nav { display: flex; gap: 24px; font-size: 0.9375rem; font-weight: 520; }
-  .bar-nav a { color: var(--ink-2); text-decoration: none; padding: 6px 0; }
+  .bar-nav a { color: var(--ink-2); text-decoration: none; padding: 6px 0; transition: color 120ms ease; }
   .bar-nav a:hover { color: var(--ink); }
   .gh { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border-radius: 10px; color: var(--ink); text-decoration: none; font-weight: 600; font-size: 0.9375rem; }
   .gh:hover { background: var(--quiet); }
   .gh svg { width: 18px; height: 18px; }
-  @media (max-width: 760px) { .bar-nav { display: none; } .bar-in { height: 56px; } }
+  @media (max-width: 900px) { .bar-nav { display: none; } .bar-in { height: 56px; } }
 </style>

@@ -3,23 +3,37 @@
    extension's stylesheet.css. */
 
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
 
-  --ground: #eef0f4;
-  --surface: #f8f9fb;
+  /* Light, airy ground with a soft gradient and frosted glass surfaces. */
+  --ground: #f3f2f8;
+  --glass: rgba(255, 255, 255, 0.34);
+  --glass-strong: rgba(255, 255, 255, 0.55);
+  --glass-edge: transparent;
+  /* better-ui light recipe: a 1px ring, lift and ambient depth, plus a top highlight. */
+  --glass-shadow: 0 1px 0 0 rgba(255, 255, 255, 0.7) inset, 0 0 0 1px oklch(0 0 0 / 0.06), 0 1px 2px -1px oklch(0 0 0 / 0.06), 0 2px 4px 0 oklch(0 0 0 / 0.04);
+  --glass-shadow-hover: 0 1px 0 0 rgba(255, 255, 255, 0.7) inset, 0 0 0 1px oklch(0 0 0 / 0.08), 0 1px 2px -1px oklch(0 0 0 / 0.08), 0 4px 12px 0 oklch(0 0 0 / 0.06);
+  --blob-a: rgba(236, 160, 70, 0.30);
+  --blob-b: rgba(96, 132, 220, 0.32);
+  --blob-c: rgba(63, 178, 125, 0.24);
+  --blob-d: rgba(170, 130, 240, 0.30);
+  --surface: #f0efec;
+  --plate: #f0efec;
   --surface-2: #ffffff;
   --panel: rgba(247, 248, 251, 0.86);
   --tile: rgba(247, 248, 251, 0.96);
-  --ink: #1d2129;
-  --ink-2: #434a57;
-  --muted: #59606d;
+  --ink: #1d1c22;
+  --ink-2: #36343d;
+  --note: #46444d;
+  --muted: #5e5c66;
+  --rule: #d9d8dc;
   --line: rgba(24, 30, 42, 0.1);
   --line-strong: rgba(24, 30, 42, 0.16);
-  --button: #2b303b;
-  --button-hover: #3a404d;
+  --button: #1d1c22;
+  --button-hover: #36343d;
   --on-button: #ffffff;
-  --quiet: rgba(120, 130, 145, 0.14);
-  --quiet-hover: rgba(120, 130, 145, 0.22);
+  --quiet: rgba(70, 68, 77, 0.09);
+  --quiet-hover: rgba(70, 68, 77, 0.16);
   --log: #23272f;
   --log-ink: #d5dae3;
   --log-warn: #f0c27a;
@@ -48,40 +62,12 @@
   --step-0: 1.0625rem;
   --step-1: 1.3125rem;
   --step-2: clamp(1.75rem, 1.2rem + 1.8vw, 2.75rem);
-  --step-3: clamp(2.6rem, 1.4rem + 4.6vw, 5.25rem);
+  --step-3: clamp(2.5rem, 1rem + 5vw, 5.5rem);
 
   --gutter: clamp(16px, 4vw, 40px);
-  --max: 1240px;
+  --max: 1224px;
   --radius-card: 20px;
   --radius-tile: 13px;
   --radius-control: 12px;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --ground: #121418;
-    --surface: #191c21;
-    --surface-2: #1f232a;
-    --panel: rgba(26, 29, 35, 0.86);
-    --ink: #eceff4;
-    --ink-2: #c4cad5;
-    --muted: #9ea6b3;
-    --line: rgba(255, 255, 255, 0.09);
-    --line-strong: rgba(255, 255, 255, 0.16);
-    --button: #eceff4;
-    --button-hover: #ffffff;
-    --on-button: #16181d;
-    --quiet: rgba(200, 208, 222, 0.1);
-    --quiet-hover: rgba(200, 208, 222, 0.18);
-    --log: #0e1013;
-    --shadow-tile: 0 3px 14px rgba(0, 0, 0, 0.4);
-    --shadow-card: 0 24px 60px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.3);
-    --focus: #a9c7f0;
-    --idle-ink: #c4cad5;
-    --working-ink: #7fd3a8;
-    --waiting-ink: #f0c27a;
-    --completed-ink: #a9c1f0;
-    --error-ink: #f0a39e;
-  }
 }
 

@@ -32,8 +32,8 @@ Every value that changes between deployments lives in `site.config.mjs`.
 The output in `dist/` is plain files, so any static host works.
 
 **GitHub Pages** (workflow included): in the repository settings, open Pages and
-set Source to GitHub Actions. Then run "Deploy site to GitHub Pages" from the
-Actions tab.
+set Source to GitHub Actions. Every push to `main` that touches `site/` or
+`lib/core` then builds and publishes the site.
 
 **Cloudflare Pages, Netlify or Vercel**: import the repository and set
 
@@ -51,11 +51,17 @@ leave `BASE_PATH` as `/`.
 
 ```
 site/
-  site.config.mjs     deployment values
-  astro.config.mjs    Astro setup
-  src/                page, styles, demo island
-  public/             files served as they are (favicon, og.png, logos)
+  site.config.mjs            deployment values
+  astro.config.mjs           Astro setup
+  src/pages/index.astro      the page and its text
+  src/components/demo/       live demo, runs the extension's own state code
+  src/components/features/   animated feature cards
+  src/components/stageshow/  the parts of the Stageshow kit in use (MIT, see its LICENSE)
+  public/                    files served as they are (favicon, og.png, logos)
 ```
+
+GSAP is used under its own no charge licence. It is not covered by this
+project's licence.
 
 ## Trademarks
 
