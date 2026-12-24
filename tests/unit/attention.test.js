@@ -1,9 +1,10 @@
-// An unanswered question asks again once a minute; nothing else does.
+// How an agent asks: an unanswered question hops without end and repeats its
+// bubble once a minute; results and errors ask once.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 
 import {SessionStore} from '../../extension/glanceagent@mehfooj.dev/lib/core/store.js';
-import {nextReminder, REMIND_SECONDS} from '../../extension/glanceagent@mehfooj.dev/lib/core/attention.js';
+import {motionFor, nextReminder, REMIND_SECONDS} from '../../extension/glanceagent@mehfooj.dev/lib/core/attention.js';
 
 const KEY = 'claude-code:s';
 function waiting(kind = 'permission') {
@@ -63,4 +64,58 @@ test('a hidden session is not listed, and comes back with a window or with news'
     st.setHidden(KEY, true);
     at('tool_end', 130);
     assert.equal(st.byProvider().get('claude-code').state, 'working');
+});
+
+// Several sessions of one agent: each entry is [session, last event].
+function motionOf(events, seen = []) {
+    const st = new SessionStore();
+    for (const [i, [session, kind]] of events.entries())
+        st.ingestLine(JSON.stringify({v: 1, ts: 10 + i, provider: 'claude-code', session, kind}), {now: 10 + i});
+    for (const session of seen)
+        st.acknowledge(`claude-code:${session}`);
+    return motionFor(st.byProvider().get('claude-code'));
+}
+
+test('an open question hops without end, until it is answered or seen', () => {
+    for (const kind of ['permission', 'input_needed']) {
+        assert.equal(motionOf([['a', 'prompt'], ['a', kind]]), 'ask');
+        assert.equal(motionOf([['a', 'prompt'], ['a', kind]], ['a']), 'none');
+        assert.equal(motionOf([['a', 'prompt'], ['a', kind], ['a', 'tool_end']]), 'work');
+    }
+});
+
+test('results and errors hop a few times, working moves gently, idle is still', () => {
+    assert.equal(motionOf([['a', 'prompt'], ['a', 'turn_complete']]), 'attention');
+    assert.equal(motionOf([['a', 'prompt'], ['a', 'turn_error']]), 'attention');
+    assert.equal(motionOf([['a', 'prompt'], ['a', 'turn_complete']], ['a']), 'none');
+    assert.equal(motionOf([['a', 'prompt']]), 'work');
+    assert.equal(motionOf([['a', 'session_start']]), 'none');
+});
+
+test('one open question among several sessions is enough; a seen one is not', () => {
+    const asks = [['a', 'prompt'], ['a', 'permission'], ['b', 'prompt'], ['b', 'permission']];
+    assert.equal(motionOf(asks), 'ask');
+    assert.equal(motionOf(asks, ['a']), 'ask');
+    assert.equal(motionOf(asks, ['a', 'b']), 'none');
+    assert.equal(motionOf([...asks.slice(0, 3)]), 'ask'); // the other one works
+    // A result next to a dismissed question hops as a result, not without end.
+    assert.equal(motionOf([...asks.slice(0, 3), ['b', 'turn_complete']], ['a']), 'attention');
+});
+
+test('a new question in a session whose first one was seen asks again', () => {
+    const st = new SessionStore();
+    const at = (kind, ts, more = {}) => st.ingestLine(JSON.stringify({v: 1, ts, provider: 'claude-code', session: 's', kind, ...more}), {now: ts});
+    const motion = () => motionFor(st.byProvider().get('claude-code'));
+    at('prompt', 10);
+    assert.equal(at('permission', 11, {detail: 'Approve: first'}).notify.kind, 'approval');
+    st.acknowledge(KEY);
+    assert.equal(motion(), 'none');
+    // A helper asks a few seconds later: hop, notify and remind again.
+    assert.equal(at('permission', 15, {detail: 'Approve: second', agent: 'helper'}).notify?.kind, 'approval');
+    assert.equal(motion(), 'ask');
+    assert.equal(nextReminder(st.liveSessions(), 15), REMIND_SECONDS);
+    // The same question told twice is not a new one.
+    st.acknowledge(KEY);
+    assert.equal(at('permission', 16, {detail: 'Approve: second', agent: 'helper'}).notify, null);
+    assert.equal(motion(), 'none');
 });

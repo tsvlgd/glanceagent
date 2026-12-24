@@ -8,10 +8,11 @@ import GLib from 'gi://GLib';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import {motionFor} from '../core/attention.js';
 import {State, STATE_LABEL} from '../core/model.js';
 import {isParked} from '../core/roaming.js';
 import {providerInfo} from '../providers.js';
-import {Motion, motionFor, SAYINGS, popIn, popOut} from './motion.js';
+import {Motion, SAYINGS, popIn, popOut} from './motion.js';
 import {boxLayout} from './compat.js';
 
 const DRAG_THRESHOLD = 6;
@@ -206,11 +207,13 @@ class ProviderTile {
         this._tipLabel.text = hoverPhrase(agg);
         this.button.accessible_name = `${this._tipLabel.text}. ${agg.primary.detail || ''}`.trim();
         this._syncTooltip();
-        this._motion.set(animate ? motionFor(state, agg.acknowledged) : 'none', agg.attentionSince);
+        this._motion.set(animate ? motionFor(agg) : 'none', agg.attentionSince);
     }
 
-    suppressTooltip(on) {
+    // Held by the pointer: no hover label, and an endless hop waits.
+    setDragged(on) {
         this._suppressTip = on;
+        this._motion.hold(on);
         this._syncTooltip();
     }
 
@@ -253,6 +256,10 @@ class ProviderTile {
 
     get hops() {
         return this._motion.hops;
+    }
+
+    get moving() {
+        return this._motion.active;
     }
 
     destroy() {
@@ -503,6 +510,7 @@ export class EdgeIndicators {
             return Clutter.EVENT_PROPAGATE;
         const [x, y] = event.get_coords();
         const [wx, wy] = tile.position;
+        this._press?.tile.setDragged(false); // its release never arrived
         // A grab routes motion and release to this tile even off its bounds.
         this._press = {tile, x, y, wx, wy, dragging: false, consumed: false, grab: global.stage.grab(tile.wrapper)};
         // Double click on a parked tile frees it to roam again.
@@ -536,7 +544,7 @@ export class EdgeIndicators {
         if (!p.dragging) {
             p.dragging = true;
             this._lastPress = null;
-            tile.suppressTooltip(true);
+            tile.setDragged(true);
             this._cb.onDragStart?.();
         }
         const [cx, cy] = this._clamp(tile, p.wx + dx, p.wy + dy);
@@ -550,7 +558,7 @@ export class EdgeIndicators {
             return Clutter.EVENT_PROPAGATE;
         this._press = null;
         p.grab?.dismiss();
-        tile.suppressTooltip(false);
+        tile.setDragged(false);
         if (p.consumed) {
             this._cb.onLayoutChanged?.();
         } else if (p.dragging) {

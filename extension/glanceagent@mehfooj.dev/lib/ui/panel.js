@@ -9,10 +9,11 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 
+import {motionFor} from '../core/attention.js';
 import {State} from '../core/model.js';
 import {providerInfo} from '../providers.js';
 import {hoverPhrase} from './indicators.js';
-import {Motion, motionFor, SAYINGS, popIn, popOut} from './motion.js';
+import {Motion, SAYINGS, popIn, popOut} from './motion.js';
 import {boxLayout} from './compat.js';
 
 const DRAG_THRESHOLD = 6;
@@ -88,6 +89,10 @@ class PanelIcon {
         return this._motion.hops;
     }
 
+    get moving() {
+        return this._motion.active;
+    }
+
     update(agg, {animate}) {
         const changed = this._state !== agg.state && this._state !== null;
         // A question nobody answered asks again (lib/core/attention.js).
@@ -108,11 +113,13 @@ class PanelIcon {
         this._tipLabel.text = hoverPhrase(agg);
         this.button.accessible_name = this._tipLabel.text;
         this._syncTooltip();
-        this._motion.set(animate ? motionFor(agg.state, agg.acknowledged) : 'none', agg.attentionSince);
+        this._motion.set(animate ? motionFor(agg) : 'none', agg.attentionSince);
     }
 
-    suppressTooltip(on) {
+    // Held by the pointer: no hover label, and an endless hop waits.
+    setDragged(on) {
         this._suppressTip = on;
+        this._motion.hold(on);
         this._syncTooltip();
     }
 
@@ -254,7 +261,9 @@ export class PanelIndicators {
         if (event.get_button() !== Clutter.BUTTON_PRIMARY)
             return Clutter.EVENT_PROPAGATE;
         const [x] = event.get_coords();
-        // A press whose release never arrived must not leave its handler on the stage.
+        // A press whose release never arrived must not leave its handler on the
+        // stage, or its icon held still.
+        this._press?.icon.setDragged(false);
         this._endPress(this._press);
         // Track the drag at the stage: the clock button takes over a plain
         // grab when the pointer crosses it, so motion and release would stop.
@@ -291,7 +300,7 @@ export class PanelIndicators {
             return Clutter.EVENT_STOP;
         if (!p.dragging) {
             p.dragging = true;
-            icon.suppressTooltip(true);
+            icon.setDragged(true);
             this._cb.onDragStart?.();
         }
         icon.container.translation_x = dx;
@@ -337,7 +346,7 @@ export class PanelIndicators {
             return Clutter.EVENT_PROPAGATE;
         this._press = null;
         this._endPress(p);
-        icon.suppressTooltip(false);
+        icon.setDragged(false);
         if (!p.dragging) {
             this._cb.onClicked(icon.provider, icon.anchor);
             return Clutter.EVENT_STOP;

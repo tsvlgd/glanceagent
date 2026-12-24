@@ -1,23 +1,24 @@
 // Shared tile motion, used by the desktop tiles and the top bar icons.
+// Which one an agent gets is decided in lib/core/attention.js.
 //
-//   work       continuous up and down while the agent is working
-//   attention  ATTENTION_HOPS hops with a bounce, then still, when a result
-//              or a question waits for the user (completed, waiting, error).
-//              The bubble keeps saying it; the motion only draws the eye.
-//              A newer attention (a new token) hops again; so does a
-//              question left unanswered, once a minute.
+//   work       gentle, continuous up and down while the agent is working
+//   ask        hops with a bounce and a short rest, without end, while an
+//              approval or a question waits for the user. Stops when it is
+//              answered, seen or dismissed; pauses while the icon is not on
+//              screen or is being dragged.
+//   attention  the same hop, ATTENTION_HOPS times, then still: a result or an
+//              error. A newer one (a new token) hops again.
 //   none       still (idle, or reduced motion)
 
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 
-import {State} from '../core/model.js';
-
 const WORK_MS = 380;
 const HOP_UP_MS = 170;
 const HOP_DOWN_MS = 460;
-// Done, waiting or failed: bounce again almost at once, so it reads as urgent,
-// but stop after a few hops: endless motion stops being a signal and becomes noise.
+// Hop again almost at once, so it reads as urgent next to the working motion.
+// A result or an error stops after a few hops: nothing is blocked on the user,
+// so endless motion would be noise.
 const ATTENTION_REST_MS = 120;
 export const ATTENTION_HOPS = 4;
 
@@ -43,16 +44,8 @@ export function popOut(actor) {
     });
 }
 
-export function motionFor(state, acknowledged = false) {
-    if (state === State.WORKING)
-        return 'work';
-    if (!acknowledged && (state === State.WAITING || state === State.COMPLETED || state === State.ERROR))
-        return 'attention';
-    return 'none';
-}
-
 export class Motion {
-    // amplitude: pixels for the work motion; the attention hop is a bit higher.
+    // amplitude: pixels for the work motion; the hop is a bit higher.
     constructor(actor, amplitude) {
         this._actor = actor;
         this._amp = amplitude;
@@ -61,19 +54,27 @@ export class Motion {
         this._token = null;
         this._hopsLeft = 0;
         this._hopsDone = 0;
+        this._held = false;
+        this._mappedId = actor.connect('notify::mapped', () => this._syncAsk());
     }
 
     get mode() {
         return this._mode;
     }
 
-    // Hops finished since the last attention started (test harness only).
+    // Hops finished since the last ask or attention started (test harness only).
     get hops() {
         return this._hopsDone;
     }
 
+    // Whether anything is still scheduled or animating (test harness only).
+    get active() {
+        return this._timer !== 0 || this._actor.get_transition('translation-y') !== null;
+    }
+
     // token: identifies one attention episode; a new token hops again even
-    // when the mode is already 'attention'.
+    // when the mode is already 'attention'. 'ask' never ends by itself, so a
+    // new token must not interrupt it.
     set(mode, token = null) {
         if (mode === this._mode && (mode !== 'attention' || token === this._token))
             return;
@@ -92,40 +93,62 @@ export class Motion {
             this._hopsLeft = ATTENTION_HOPS;
             this._hopsDone = 0;
             this._hop();
+        } else if (mode === 'ask') {
+            this._hopsLeft = Infinity;
+            this._hopsDone = 0;
+            this._syncAsk();
         } else {
-            this._actor.ease({translation_y: 0, duration: 150, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
+            this._settle();
         }
     }
 
-    _hop() {
-        if (this._mode !== 'attention' || this._hopsLeft <= 0)
+    // The user is dragging the icon: an endless hop waits until it is dropped.
+    hold(on) {
+        if (this._held === on)
+            return; // a plain click must not restart the hop
+        this._held = on;
+        this._syncAsk();
+    }
+
+    // An endless hop must not run where nobody can see it: without a screen to
+    // draw on, animations end at once and the loop would only burn timers.
+    _syncAsk() {
+        if (this._mode !== 'ask')
             return;
+        this._clear();
+        if (this._actor.mapped && !this._held)
+            this._hop();
+        else
+            this._settle();
+    }
+
+    _settle() {
+        this._actor.ease({translation_y: 0, duration: 150, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
+    }
+
+    // Clearing the transitions also drops their onComplete, so a hop that was
+    // cut short never schedules the next one.
+    _hop() {
         this._hopsLeft--;
         this._actor.ease({
             translation_y: -(this._amp + 2),
             duration: HOP_UP_MS,
             mode: Clutter.AnimationMode.EASE_OUT_QUAD,
-            onComplete: () => {
-                if (this._mode !== 'attention')
-                    return;
-                this._actor.ease({
-                    translation_y: 0,
-                    duration: HOP_DOWN_MS,
-                    mode: Clutter.AnimationMode.EASE_OUT_BOUNCE,
-                    onComplete: () => {
-                        if (this._mode !== 'attention')
-                            return;
-                        this._hopsDone++;
-                        if (this._hopsLeft <= 0)
-                            return; // rests at translation 0 until the next episode
-                        this._timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ATTENTION_REST_MS, () => {
-                            this._timer = 0;
-                            this._hop();
-                            return GLib.SOURCE_REMOVE;
-                        });
-                    },
-                });
-            },
+            onComplete: () => this._actor.ease({
+                translation_y: 0,
+                duration: HOP_DOWN_MS,
+                mode: Clutter.AnimationMode.EASE_OUT_BOUNCE,
+                onComplete: () => {
+                    this._hopsDone++;
+                    if (this._hopsLeft <= 0)
+                        return; // rests at translation 0 until the next episode
+                    this._timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ATTENTION_REST_MS, () => {
+                        this._timer = 0;
+                        this._hop();
+                        return GLib.SOURCE_REMOVE;
+                    });
+                },
+            }),
         });
     }
 
@@ -139,6 +162,7 @@ export class Motion {
 
     destroy() {
         this._mode = 'none';
+        this._actor.disconnect(this._mappedId);
         this._clear();
         this._actor.translation_y = 0;
     }

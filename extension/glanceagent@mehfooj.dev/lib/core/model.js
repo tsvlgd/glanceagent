@@ -314,6 +314,11 @@ export function reduceSession(prev, event) {
         setState(s, State.WAITING, event.ts);
         s.waitingKind = event.kind === Kind.PERMISSION ? 'approval' : 'input';
         s.detail = event.detail || (s.waitingKind === 'approval' ? 'Approval required' : 'Waiting for input');
+        // A further question is news, even if the user has seen the first one.
+        if (!s.pending[pendingKey(event)]) {
+            s.acknowledged = false;
+            s.since = event.ts;
+        }
         s.pending[pendingKey(event)] = {kind: s.waitingKind, detail: s.detail};
         pushRecent(s, event.ts, s.detail, 'attention');
         break;

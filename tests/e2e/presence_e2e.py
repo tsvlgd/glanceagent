@@ -112,6 +112,27 @@ def wait_state(session, want, timeout=10):
     print(f"     {session} never reached {want!r}; it shows {session_state(state(), session)!r}")
     return False
 
+def wait_for(ok, timeout=15):
+    end = time.time() + timeout
+    while time.time() < end:
+        if ok(state()):
+            return True
+        time.sleep(0.1)
+    return False
+
+def hops_past(n):
+    # A hop and its rest take 0.75 s; a slow shell may need longer.
+    return wait_for(lambda st: panel(st)["motion"] == "ask" and panel(st)["hops"] >= n, 30)
+
+def at_rest():
+    # Still, and with nothing left running: no timer, no animation, no new hop.
+    if not wait_for(lambda st: panel(st)["motion"] == "none" and not panel(st)["moving"]):
+        return False
+    hops = panel(state())["hops"]
+    time.sleep(1.5)
+    st = panel(state())
+    return st["hops"] == hops and not st["moving"]
+
 STATE_AFTER = {"turn_complete": "completed", "permission": "waiting", "input_needed": "waiting", "turn_error": "error"}
 
 def turn(session, kind="turn_complete", **extra):
@@ -169,25 +190,22 @@ check("A watching tab: no notification on approval", notes(st) == base, st["noti
 check("A watching tab: no bounce on approval", panel(st)["motion"] == "none", panel(st))
 resolve(S1)
 
-# B. Other Claude tab active in the same window: notify and hop exactly 4 times.
+# B. Other Claude tab active in the same window: notify and hop until it is seen.
 set_title("org.test.Terminal", f"{STAR} {T2}")
 ctl("tray-clear"); time.sleep(0.2); base = notes(state())
 emit(S1, "permission", detail="Approve: Bash", title=T1)
 wait_state(S1, "waiting")
 st = state()
 check("B other tab: approval notifies", notes(st) == base + 1, st["notifications"])
-check("B other tab: bounces", panel(st)["motion"] == "attention", panel(st))
-time.sleep(5)
-hops = panel(state())["hops"]
-time.sleep(2)
-check("B other tab: exactly 4 hops then rest", hops == 4 and panel(state())["hops"] == 4, f"hops {hops} then {panel(state())['hops']}")
+check("B other tab: asks with the endless hop", panel(st)["motion"] == "ask", panel(st))
+check("B approval: still hopping well after four", hops_past(8), panel(state()))
 
 # C. Switching to the session's tab counts as seeing it: notification withdrawn.
 set_title("org.test.Terminal", f"{SPIN} {T1}")
 settle()
 st = state()
 check("C arrive at tab: notification withdrawn", notes(st) == base, st["notifications"])
-check("C arrive at tab: icon still", panel(st)["motion"] == "none", panel(st))
+check("C arrive at tab: icon still", at_rest(), panel(state()))
 resolve(S1)
 
 # D. Another app focused: notify and bounce.
@@ -198,6 +216,9 @@ turn(S1)
 st = state()
 check("D other app: completion notifies", notes(st) == base + 1, st["notifications"])
 check("D other app: bounces", panel(st)["motion"] == "attention", panel(st))
+wait_for(lambda st: panel(st)["hops"] >= 4)
+time.sleep(1.5)
+check("D result: exactly 4 hops, then rest", panel(state())["hops"] == 4 and not panel(state())["moving"], panel(state()))
 focus(T1)  # back to the terminal, still on s1's tab: seen
 settle()
 st = state()
@@ -213,7 +234,7 @@ check("E s2 watched: no notification for s2", notes(st) == base, st["notificatio
 turn(S1, kind="permission", detail="Approve: Bash")
 st = state()
 check("E s1 not watched: s1 notifies", notes(st) == base + 1, st["notifications"])
-check("E s1 not watched: bounces", panel(st)["motion"] == "attention", panel(st))
+check("E s1 not watched: asks", panel(st)["motion"] == "ask", panel(st))
 
 # F. Shell tab (no agent glyph) active: notify.
 emit(S1, "tool_end", tool="Bash"); emit(S1, "turn_complete", title=T1); wait_state(S1, "completed")
@@ -249,25 +270,23 @@ time.sleep(1)
 emit(S2, "session_end", reason="other")
 check("H one session left: no number", wait_count(None), panel(state()))
 
-# I. A question nobody answers asks again: hops, but no second notification.
-def wait_for(ok, timeout=15):
-    end = time.time() + timeout
-    while time.time() < end:
-        if ok(state()):
-            return True
-        time.sleep(0.1)
-    return False
-
+# I. A question nobody answers hops on; after a while its bubble comes back,
+# but there is no second notification.
 focus("notes.txt")
 ctl("tray-clear"); time.sleep(0.2); base = notes(state())
 emit(S1, "prompt", detail="x", pid=PID[S1], title=T1); wait_state(S1, "working")
 emit(S1, "permission", detail="Approve: first", request="r1", title=T1); wait_state(S1, "waiting")
-check("I first round: four hops", wait_for(lambda st: panel(st)["hops"] == 4), panel(state()))
+check("I bubble goes away after a few seconds", wait_for(lambda st: not panel(st)["bubble"]), panel(state()))
+hops = panel(state())["hops"]
 ctl("timing", "4", "20")
-check("I reminder: hops again", wait_for(lambda st: panel(st)["motion"] == "attention" and panel(st)["hops"] < 4), panel(state()))
-check("I reminder: four hops, then rest", wait_for(lambda st: panel(st)["hops"] == 4), panel(state()))
+check("I reminder: the bubble is back", wait_for(lambda st: panel(st)["bubble"] == "need you!"), panel(state()))
+check("I reminder: the hopping went on", panel(state())["hops"] >= hops and hops_past(hops + 3), (hops, panel(state())))
 check("I reminder: no second notification", notes(state()) == base + 1, state()["notifications"])
 ctl("timing", "60", "20")
+ctl("set", "animate-working", "false")
+check("I motion switched off: icon still", at_rest(), panel(state()))
+ctl("set", "animate-working", "true")
+check("I motion switched on: hops again", hops_past(1), panel(state()))
 
 # J. Two requests wait: the notification names the one that is open now.
 def bodies(st):
@@ -279,10 +298,35 @@ emit(S1, "permission_resolved", request="r2")
 check("J second answered: notification names the first", wait_for(lambda st: any("first" in b for b in bodies(st))), bodies(state()))
 check("J still one notification", notes(state()) == base + 1, state()["notifications"])
 focus(T1)
-check("J seen: the icon rests", wait_for(lambda st: panel(st)["motion"] == "none"), panel(state()))
+check("J seen: the icon rests", at_rest(), panel(state()))
 emit(S1, "permission_resolved", request="r1"); wait_state(S1, "working")
 
-# K. An OpenCode session asks, but no window shows it: it is set aside, and
+# K. The other ways out of the hopping: an answer, and Dismiss. The desktop
+# tile does the same as the icon, and neither moves where nobody can see it.
+def tile(st):
+    return next((t for t in st["tiles"] if t["provider"] == "claude-code"), None)
+
+focus("notes.txt")
+ctl("set", "show-on", "'always'")
+emit(S1, "permission", detail="Approve: third", request="r3", title=T1); wait_state(S1, "waiting")
+check("K tile and icon: both still hopping well after four", hops_past(6) and wait_for(lambda st: tile(st)["hops"] >= 6), tile(state()))
+ctl("fullscreen")
+check("K fullscreen: nothing runs unseen", wait_for(lambda st: not panel(st)["moving"] and not tile(st)["moving"]), [panel(state()), tile(state())])
+paused = [panel(state())["hops"], tile(state())["hops"]]
+time.sleep(2)
+check("K fullscreen: both wait", [panel(state())["hops"], tile(state())["hops"]] == paused, (paused, panel(state()), tile(state())))
+ctl("fullscreen")
+check("K back from fullscreen: both hop again", wait_for(lambda st: panel(st)["hops"] > paused[0] and tile(st)["hops"] > paused[1]), [panel(state()), tile(state())])
+emit(S1, "permission_resolved", request="r3"); wait_state(S1, "working")
+check("K answered: back to the working motion", panel(state())["motion"] == tile(state())["motion"] == "work", panel(state()))
+emit(S1, "permission", detail="Approve: fourth", request="r4", title=T1); wait_state(S1, "waiting")
+check("K asked again: hops again", hops_past(2), panel(state()))
+ctl("click", "claude-code"); time.sleep(0.4); ctl("action", "Dismiss")
+check("K dismissed: icon and tile still", at_rest() and tile(state())["motion"] == "none" and not tile(state())["moving"], [panel(state()), tile(state())])
+ctl("set", "show-on", "'desktop'")
+emit(S1, "permission_resolved", request="r4"); wait_state(S1, "working")
+
+# L. An OpenCode session asks, but no window shows it: it is set aside, and
 # comes back when a client opens in its folder. A copy of `bash` named
 # opencode stands in for the client.
 def opencode(st):
@@ -314,13 +358,13 @@ for i, cwd in enumerate(others):
     emit_oc(f"other{i}-{RUN}", "turn_complete", cwd)
 emit_oc(OA, "turn_complete", A)
 emit_oc(OB, "permission", B, detail="Approve: shell date", request="r1")
-check("K asks: shown at first", wait_for(lambda st: OB in opencode(st)), opencode(state()))
-check("K no window shows it: set aside", wait_for(lambda st: OB not in opencode(st) and OA in opencode(st), 20), opencode(state()))
+check("L asks: shown at first", wait_for(lambda st: OB in opencode(st)), opencode(state()))
+check("L no window shows it: set aside", wait_for(lambda st: OB not in opencode(st) and OA in opencode(st), 20), opencode(state()))
 two = client_in(B)
-check("K its window is back: asks again", wait_for(lambda st: OB in opencode(st), 20), opencode(state()))
+check("L its window is back: asks again", wait_for(lambda st: OB in opencode(st), 20), opencode(state()))
 elsewhere = client_in(os.path.join(WORK, "c"))
 two.kill(); two.wait(); time.sleep(8)
-check("K a client that may show it: kept", OB in opencode(state()), opencode(state()))
+check("L a client that may show it: kept", OB in opencode(state()), opencode(state()))
 for p in (one, elsewhere):
     p.kill(); p.wait()
 for s in (OA, OB, *(f"other{i}-{RUN}" for i in range(len(others)))):

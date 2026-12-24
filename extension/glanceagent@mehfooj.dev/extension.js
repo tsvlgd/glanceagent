@@ -33,7 +33,7 @@ const ATTENTION_STATES = new Set([State.WAITING, State.COMPLETED, State.ERROR]);
 // A state the user should look at, newly reached (or a different question).
 function enteredAttention(prev, s) {
     return ATTENTION_STATES.has(s.state) &&
-        (prev?.state !== s.state || prev?.waitingKind !== s.waitingKind);
+        (prev?.state !== s.state || prev?.waitingKind !== s.waitingKind || (prev.acknowledged && !s.acknowledged));
 }
 
 export default class AiActivityMonitorExtension extends Extension {
@@ -206,10 +206,10 @@ export default class AiActivityMonitorExtension extends Extension {
                 previewRect: rect(this._preview.actor),
                 input: {modalCount: Main.modalCount, grabActor: String(global.stage.get_grab_actor?.() ?? null),
                     dateMenuOpen: Main.panel.statusArea.dateMenu?.menu?.isOpen ?? null},
-                panel: this._panel.icons.map(i => ({provider: i.provider, motion: i.motion, hops: i.hops, rect: rect(i.button),
+                panel: this._panel.icons.map(i => ({provider: i.provider, motion: i.motion, hops: i.hops, moving: i.moving, rect: rect(i.button),
                     count: i.count.visible ? i.count.text : null,
-                    tooltip: i.tooltip.visible})),
-                tiles: this._indicators.tiles.map(t => ({provider: t.provider, shown: t.shown, bouncing: t.bouncing, motion: t.motion, hops: t.hops,
+                    bubble: i.bubble.visible ? i.bubble.text : null, tooltip: i.tooltip.visible})),
+                tiles: this._indicators.tiles.map(t => ({provider: t.provider, shown: t.shown, bouncing: t.bouncing, motion: t.motion, hops: t.hops, moving: t.moving,
                     covered: this._desktop.isCovered(t.rect), rect: rect(t.wrapper), tooltip: t.tooltip.visible,
                     bubble: t.bubble.visible ? t.bubble.text : null})),
                 buttons: Object.fromEntries([...this._preview.actionButtons].map(([k, b]) => [k, rect(b)])),
