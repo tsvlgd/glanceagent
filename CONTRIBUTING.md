@@ -6,8 +6,9 @@ the output of `glanceagent doctor`.
 
 ## Set up
 
-You need git, Node 24, Python 3.9 or newer, ESLint 9 or newer, and the GNOME Shell
-and GLib tools (`gsettings`, `glib-compile-schemas`).
+You need git, Node 22 or newer, Python 3.9 or newer, and the GNOME Shell and GLib
+tools (`gsettings`, `glib-compile-schemas`). Then run `npm ci` once; it installs
+the linter, the only package used.
 
 ## Test
 
@@ -20,7 +21,6 @@ scripts/container-test.sh fedora-43   # a real GNOME Shell in a container (Docke
 To try a change in a private GNOME Shell that never touches your desktop:
 
 ```bash
-glib-compile-schemas extension/glanceagent@mehfooj.dev/schemas
 AIMON_HEADLESS=1 scripts/dev-nested.sh 1600x900
 scripts/devctl.sh state
 ```
@@ -31,6 +31,12 @@ scripts/devctl.sh state
 Every pull request runs the tests on GitHub. A change that can affect the
 extension also runs on Ubuntu 24.04 and 26.04, Debian 13, Fedora 43 and 45, and
 Arch.
+
+## Release
+
+Push a version tag such as `v0.2.0`. GitHub runs every test on the exact files a
+user downloads and then prepares a draft release with their checksums. Read it
+and press Publish.
 
 ## Rules
 

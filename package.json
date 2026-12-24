@@ -8,5 +8,11 @@
     "test": "node --test 'tests/unit/*.test.js' 'tests/integration/*.test.js' && python3 -m unittest discover -s tests/python -t . -q",
     "lint": "eslint extension adapters tests"
   },
-  "license": "GPL-2.0-or-later"
+  "license": "GPL-2.0-or-later",
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "eslint": "10.13.0"
+  }
 }

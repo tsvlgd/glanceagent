@@ -20,6 +20,7 @@ VALIDATION_OFF=true
 # Ubuntu ships its own shell mode (dock, theme); other distros run the default.
 SHELL_MODE=""
 [ -f /usr/share/gnome-shell/modes/ubuntu.json ] && SHELL_MODE="--mode=ubuntu"
+glib-compile-schemas "$ROOT/extension/$UUID/schemas"
 mkdir -p "$DEV/data/gnome-shell/extensions" "$DEV/cfg" "$DEV/cache"
 ln -sfn "$ROOT/extension/$UUID" "$DEV/data/gnome-shell/extensions/$UUID"
 # Mirror the real desktop look (read only): user theme extension, theme name,
