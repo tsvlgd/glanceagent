@@ -28,7 +28,9 @@ export function decideNotification(prev, next, ctx, policy = DEFAULT_POLICY) {
     if (ctx.replaying || !next)
         return null;
     const prevState = prev ? prev.state : null;
-    if (prevState === next.state && !(next.state === State.WAITING && prev.waitingKind !== next.waitingKind))
+    // Seen, and now asking for something else.
+    const asksAnew = prevState === State.WAITING && next.state === State.WAITING && prev.acknowledged && !next.acknowledged;
+    if (prevState === next.state && !asksAnew && !(next.state === State.WAITING && prev.waitingKind !== next.waitingKind))
         return null;
 
     let kind = null;
@@ -57,7 +59,7 @@ export function decideNotification(prev, next, ctx, policy = DEFAULT_POLICY) {
     }
 
     const memo = ctx.lastNotified?.get(next.key);
-    if (memo && memo.kind === kind && ctx.now - memo.at < policy.dedupeSeconds)
+    if (!asksAnew && memo && memo.kind === kind && ctx.now - memo.at < policy.dedupeSeconds)
         return null;
 
     return {kind, urgent: kind === NotifyKind.APPROVAL || kind === NotifyKind.INPUT || kind === NotifyKind.ERROR};
