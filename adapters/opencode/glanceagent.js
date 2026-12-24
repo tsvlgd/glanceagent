@@ -10,7 +10,7 @@ const PROVIDER = 'opencode';
 const MAX_SPOOL_BYTES = 256 * 1024;
 const KEEP_LINES = 200;
 
-// Keep in sync with SECRET_PATTERNS in adapters/claude-code/aimon_hook.py.
+// Keep in sync with SECRET_PATTERNS in adapters/claude-code/glanceagent_hook.py.
 const SECRET = [
     // Bearer first, so "Authorization: Bearer <tok>" cannot leave <tok> behind.
     [/\bbearer\s+\S+/gi, '[redacted]'],
@@ -35,13 +35,13 @@ export function oneLine(value, limit = 120) {
 }
 
 // Setup steps that open a command without saying what it does. Keep in sync with
-// SHELL_SETUP in adapters/claude-code/aimon_hook.py; shared vectors in tests/command_vectors.json.
+// SHELL_SETUP in adapters/claude-code/glanceagent_hook.py; shared vectors in tests/command_vectors.json.
 const VALUE = '(?:"[^"\\n]*"|\'[^\'\\n]*\'|[^\\s;&|$`(]+)';
 const SHELL_SETUP = new RegExp(
     `^\\s*(?:#[^\\n]*\\n|(?:cd\\s+${VALUE}|set\\s+[-+][A-Za-z]+(?:\\s+pipefail)?|[A-Za-z_]\\w*=${VALUE})[ \\t]*(?:&&|;|\\n))\\s*`);
 
 // One command up to the pipe, redirect, separator or line end after it. Quoted
-// text may contain any of those. Keep in sync with FIRST_STEP in aimon_hook.py.
+// text may contain any of those. Keep in sync with FIRST_STEP in glanceagent_hook.py.
 const FIRST_STEP = /^(?:"(?:[^"\\]|\\[^])*"|'[^']*'|\\[^]|[^\s;|&<>"'\\]|[ \t]+(?!\d?[<>]))*/;
 
 // The first part of a shell command that tells what it does.
@@ -62,7 +62,7 @@ export function spoolDir(env = process.env) {
     if (env.AIMON_SPOOL_DIR)
         return env.AIMON_SPOOL_DIR;
     const runtime = env.XDG_RUNTIME_DIR || `/run/user/${os.userInfo().uid}`;
-    return path.join(runtime, 'ai-activity-monitor', 'spool');
+    return path.join(runtime, 'glanceagent', 'spool');
 }
 
 function terminalInfo(env = process.env) {
@@ -394,6 +394,8 @@ export function createWriter({dir = spoolDir(), pid = process.pid, term = termin
 // written once) and hands it to a surviving instance when the active one is
 // disposed (so monitoring never goes silent while the server lives). The
 // tracker is shared, so session memory survives the handover.
+// The key keeps the plugin's earlier name: a server that has the earlier copy
+// loaded may load this one too, and must still write every event once.
 const REGISTRY = Symbol.for('ai-activity-monitor.registry');
 
 export function createRegistry({writer = createWriter()} = {}) {
@@ -452,10 +454,14 @@ export function createRegistry({writer = createWriter()} = {}) {
     return reg;
 }
 
+let write;
+
 export default {
-    id: 'ai-activity-monitor',
+    id: 'glanceagent',
     async setup(ctx = {}) {
-        globalThis[REGISTRY] ??= createRegistry();
-        return globalThis[REGISTRY].add(ctx);
+        const registry = globalThis[REGISTRY] ??= createRegistry();
+        // The earlier copy may have made it, with a writer for the earlier folder.
+        registry.write = write ??= createWriter();
+        return registry.add(ctx);
     },
 };

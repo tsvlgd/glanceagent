@@ -37,7 +37,8 @@ EXT = f"extension/{UUID}"
 # What ships. Everything else in the repository is for development.
 PATHS = [
     "glanceagent", "LICENSE", EXT,
-    "adapters/claude-code/aimon_hook.py", "adapters/opencode/ai-activity-monitor.js",
+    "adapters/claude-code/glanceagent_hook.py", "adapters/claude-code/moved_hook.py",
+    "adapters/opencode/glanceagent.js",
     "scripts/install.sh", "scripts/uninstall.sh", "scripts/claude_hooks.py", "scripts/doctor.py",
     "scripts/session.py",
 ]

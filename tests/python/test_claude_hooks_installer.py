@@ -37,8 +37,8 @@ class InstallerTests(unittest.TestCase):
         return ch.main(["claude_hooks.py", *args])
 
     def test_install_twice_is_idempotent_and_preserves_user_hooks(self):
-        self.run_cli("install", self.path, "/x/aimon_hook.py")
-        self.run_cli("install", self.path, "/x/aimon_hook.py")
+        self.run_cli("install", self.path, "/x/glanceagent_hook.py")
+        self.run_cli("install", self.path, "/x/glanceagent_hook.py")
         data = json.load(open(self.path))
         ours = [c for commands in ch.registered(data).values() for c in commands]
         self.assertEqual(len(ours), len(ch.EVENTS))
@@ -47,14 +47,14 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(data["model"], "opus")
 
     def test_uninstall_restores_original(self):
-        self.run_cli("install", self.path, "/x/aimon_hook.py")
+        self.run_cli("install", self.path, "/x/glanceagent_hook.py")
         self.run_cli("uninstall", self.path)
         self.assertEqual(json.load(open(self.path)), USER)
 
     def test_every_write_keeps_a_distinct_backup(self):
         for n in range(3):
-            self.run_cli("install", self.path, f"/x{n}/aimon_hook.py")
-        backups = [f for f in os.listdir(self.dir.name) if ".aimon-backup-" in f]
+            self.run_cli("install", self.path, f"/x{n}/glanceagent_hook.py")
+        backups = [f for f in os.listdir(self.dir.name) if ".glanceagent-backup-" in f]
         self.assertEqual(len(backups), 3)
         first = sorted(backups, key=lambda f: os.path.getmtime(os.path.join(self.dir.name, f)))[0]
         oldest = [json.load(open(os.path.join(self.dir.name, f))) for f in backups]
@@ -62,27 +62,27 @@ class InstallerTests(unittest.TestCase):
 
     def test_dry_run_writes_nothing(self):
         before = open(self.path).read()
-        self.run_cli("install", self.path, "/x/aimon_hook.py", "--dry-run")
+        self.run_cli("install", self.path, "/x/glanceagent_hook.py", "--dry-run")
         self.assertEqual(open(self.path).read(), before)
 
     def test_no_change_writes_nothing(self):
         self.run_cli("uninstall", self.path)  # never installed
         self.assertEqual(os.listdir(self.dir.name), ["settings.json"])
-        self.run_cli("install", self.path, "/x/aimon_hook.py")
+        self.run_cli("install", self.path, "/x/glanceagent_hook.py")
         before = sorted(os.listdir(self.dir.name))
-        self.run_cli("install", self.path, "/x/aimon_hook.py")
+        self.run_cli("install", self.path, "/x/glanceagent_hook.py")
         self.assertEqual(sorted(os.listdir(self.dir.name)), before)
 
     def test_the_command_is_harmless_once_the_hook_file_is_gone(self):
         # Exit status 2 tells Claude Code to block the prompt or tool call.
-        self.run_cli("install", self.path, "/nowhere/it's here/aimon_hook.py")
+        self.run_cli("install", self.path, "/nowhere/it's here/glanceagent_hook.py")
         for commands in ch.registered(json.load(open(self.path))).values():
             for command in commands:
                 r = subprocess.run(["sh", "-c", command], input="{}", capture_output=True, text=True)
                 self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""), command)
 
     def test_the_command_runs_the_hook_when_it_is_there(self):
-        hook = os.path.join(self.dir.name, "it's here", "aimon_hook.py")
+        hook = os.path.join(self.dir.name, "it's here", "glanceagent_hook.py")
         os.makedirs(os.path.dirname(hook))
         with open(hook, "w") as fh:
             fh.write("print('ran')\n")
@@ -94,20 +94,20 @@ class InstallerTests(unittest.TestCase):
         old = {"hooks": {e: [{"hooks": [{"type": "command", "command": "python3 /x/aimon_hook.py"}]}] for e in ch.EVENTS}}
         with open(self.path, "w") as fh:
             json.dump(old, fh)
-        self.run_cli("install", self.path, "/x/aimon_hook.py")
+        self.run_cli("install", self.path, "/x/glanceagent_hook.py")
         for commands in ch.registered(json.load(open(self.path))).values():
-            self.assertEqual(commands, [ch.command_for("/x/aimon_hook.py")])
+            self.assertEqual(commands, [ch.command_for("/x/glanceagent_hook.py")])
 
     def test_a_users_hook_in_our_group_survives(self):
         guard = {"type": "command", "command": "my-guard.sh"}
         for last in ("install", "uninstall"):
             with self.subTest(last):
-                self.run_cli("install", self.path, "/x/aimon_hook.py")
+                self.run_cli("install", self.path, "/x/glanceagent_hook.py")
                 data = json.load(open(self.path))
                 next(g for g in data["hooks"]["PreToolUse"] if ch.is_ours(g["hooks"][0]))["hooks"].append(guard)
                 with open(self.path, "w") as fh:
                     json.dump(data, fh)
-                self.run_cli(*([last, self.path, "/y/aimon_hook.py"] if last == "install" else [last, self.path]))
+                self.run_cli(*([last, self.path, "/y/glanceagent_hook.py"] if last == "install" else [last, self.path]))
                 groups = json.load(open(self.path))["hooks"]["PreToolUse"]
                 self.assertIn({"matcher": "*", "hooks": [guard]}, groups)
                 self.run_cli("uninstall", self.path)
@@ -118,16 +118,28 @@ class InstallerTests(unittest.TestCase):
                 with self.subTest(text=text, action=action):
                     with open(self.path, "w") as fh:
                         fh.write(text)
-                    r = subprocess.run([sys.executable, ch.__file__, action, self.path, "/x/aimon_hook.py"], capture_output=True, text=True)
+                    r = subprocess.run([sys.executable, ch.__file__, action, self.path, "/x/glanceagent_hook.py"], capture_output=True, text=True)
                     self.assertEqual(r.returncode, 1)
                     self.assertEqual(len(r.stderr.splitlines()), 1, r.stderr)
                     self.assertIn("cannot be changed", r.stderr)
                     self.assertEqual(open(self.path).read(), text)
 
+    def test_outdated_names_only_files_that_register_the_earlier_hook(self):
+        ours = {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "python3 /x/aimon_hook.py"}]}]}}
+        cases = {json.dumps(ours): True, json.dumps(ours) + "// note": True, json.dumps(USER): False, "{} // note": False, "": False,
+                 json.dumps({"permissions": {"allow": ["Bash(cat /x/aimon_hook.py)"]}}): False,
+                 json.dumps(ours).replace("aimon", "glanceagent"): False}
+        for text, want in cases.items():
+            with self.subTest(text):
+                with open(self.path, "w") as fh:
+                    fh.write(text)
+                r = subprocess.run([sys.executable, ch.__file__, "outdated"], input=f"{self.path}\n/not/there\n", capture_output=True, text=True)
+                self.assertEqual((r.returncode, r.stdout), (0, f"{self.path}\n" if want else ""))
+
     def test_empty_hooks_entry_is_fine(self):
         with open(self.path, "w") as fh:
             fh.write('{"hooks": null, "note": "日本"}')
-        self.assertEqual(self.run_cli("install", self.path, "/x/aimon_hook.py"), 0)
+        self.assertEqual(self.run_cli("install", self.path, "/x/glanceagent_hook.py"), 0)
         self.assertIn("日本", open(self.path, encoding="utf-8").read())
 
     def test_private_settings_are_never_readable_by_others(self):
@@ -139,7 +151,7 @@ class InstallerTests(unittest.TestCase):
         old_umask = os.umask(0o022)
         try:
             with unittest.mock.patch("os.fdopen", spy):
-                self.run_cli("install", self.path, "/x/aimon_hook.py")
+                self.run_cli("install", self.path, "/x/glanceagent_hook.py")
         finally:
             os.umask(old_umask)
         self.assertEqual(modes, [0o600, 0o600])  # the backup and the new file

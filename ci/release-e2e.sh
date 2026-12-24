@@ -5,6 +5,10 @@
 #   preview, install, doctor, switch off and on, the installed Claude hook
 #   reaching the top bar, the end to end check, uninstall
 #
+# Then the same for an install under the earlier name, ai-activity-monitor:
+# upgrade it, see that a session that was open and a new one both reach the top
+# bar, uninstall.
+#
 #   ci/release-e2e.sh <glanceagent-x.tar.gz> [<output folder>]
 #
 # Runs in a test container (ci/container-e2e.sh) or on a developer's machine:
@@ -21,11 +25,12 @@ ARCHIVE="$(realpath "$1")"
 OUT="${2:+$(realpath "$2")}"
 UUID="glanceagent@mehfooj.dev"
 if [ -z "${AIMON_RELEASE_INNER:-}" ]; then
-  BOX="$(mktemp -d)"
+  BOX=""
   # GNOME's virtual file systems mount below the runtime folder and can outlive
   # the session for a moment: detach them, or the folder cannot be removed.
   clean() {
     local m
+    [ -n "$BOX" ] || return 0
     for m in "$BOX"/run/*; do
       if mountpoint -q "$m" 2>/dev/null; then fusermount3 -uz "$m" 2>/dev/null || true; fi
     done
@@ -34,12 +39,17 @@ if [ -z "${AIMON_RELEASE_INNER:-}" ]; then
     [ ! -e "$BOX" ] || { sleep 2; rm -rf "$BOX" || true; }
   }
   trap clean EXIT
-  mkdir -p "$BOX/home" && mkdir -m 700 "$BOX/run"
-  env -i PATH="/usr/bin:/bin" LANG=C.UTF-8 HOME="$BOX/home" XDG_RUNTIME_DIR="$BOX/run" \
-    XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=GNOME AIMON_RELEASE_INNER=1 AIMON_E2E_IN_CONTAINER=1 \
-    dbus-run-session -- "$REPO/ci/release-e2e.sh" "$ARCHIVE" ${OUT:+"$OUT"} 2> "$BOX/session.log"
+  for part in fresh upgrade; do
+    BOX="$(mktemp -d)"
+    mkdir -p "$BOX/home" && mkdir -m 700 "$BOX/run"
+    env -i PATH="/usr/bin:/bin" LANG=C.UTF-8 HOME="$BOX/home" XDG_RUNTIME_DIR="$BOX/run" \
+      XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=GNOME AIMON_RELEASE_INNER="$part" AIMON_E2E_IN_CONTAINER=1 \
+      dbus-run-session -- "$REPO/ci/release-e2e.sh" "$ARCHIVE" ${OUT:+"$OUT"} 2> "$BOX/session.log"
+    clean
+  done
   exit
 fi
+UPGRADE=""; [ "$AIMON_RELEASE_INNER" = upgrade ] && UPGRADE=1
 # Desktop services started on this bus write to the session log; our own
 # messages stay readable.
 exec 2>&1
@@ -59,17 +69,41 @@ if got not in sys.argv[3].split("|"):
 PY
 }
 
+# The hook exactly as Claude Code would start it: registered_hook <claude folder>
+registered_hook() {
+  python3 -c 'import json, sys; print(json.load(open(sys.argv[1] + "/settings.json"))["hooks"]["UserPromptSubmit"][-1]["hooks"][0]["command"])' "$1"
+}
+prompt() {  # prompt <session> <hook command>
+  echo '{"hook_event_name":"UserPromptSubmit","session_id":"'"$1"'","cwd":"/tmp","prompt":"hello"}' | sh -c "$2"
+}
+shown() {  # shown <session>: wait until the extension knows it
+  for _ in $(seq 1 50); do
+    if "$REPO/scripts/devctl.sh" state | grep -q "$1"; then return 0; fi
+    sleep 0.2
+  done
+  return 1
+}
+
 cd "$HOME"
 mkdir -p download .claude .config/opencode
 # A user who already has settings and a hook of their own.
 echo '{"model": "opus", "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "true"}]}]}}' > .claude/settings.json
 cp .claude/settings.json ../settings.before
+if [ -n "$UPGRADE" ]; then
+  mkdir -p work/claude && cp .claude/settings.json work/claude/
+  python3 -B "$REPO/tests/e2e/old_layout.py" "$HOME" "$XDG_RUNTIME_DIR" "$HOME/.claude/settings.json" "$HOME/work/claude/settings.json"
+  gsettings set org.gnome.shell enabled-extensions "['$UUID']"
+  OLD_HOOK="$(registered_hook .claude)"
+  prompt before-upgrade "$OLD_HOOK"
+fi
 tar -xzf "$ARCHIVE" -C download
 REL="$(echo download/glanceagent-*)"
 echo "== $(. /etc/os-release && echo "$PRETTY_NAME"), $(gnome-shell --version), $(basename "$REL")"
 
+everything() { find . -type f -not -path './.cache/*' -not -path './.config/dconf/*' -exec sha256sum {} + | sort; }
+everything > ../before.txt
 "$REL/glanceagent" install --dry-run > ../preview.txt
-[ "$(cat .claude/settings.json)" = "$(cat ../settings.before)" ] && [ ! -e .local ] || fail "the preview changed something"
+[ "$(everything)" = "$(cat ../before.txt)" ] || fail "the preview changed something"
 say "preview changes nothing"
 "$REL/glanceagent" install
 rm -rf download  # the user deletes the download
@@ -105,7 +139,7 @@ say "GNOME loads the installed extension"
 doctor_says running ok
 doctor_says claude ok
 doctor_says opencode ok
-doctor_says reports-claude-code "waiting|broken"  # nothing reported yet
+doctor_says reports-claude-code "$([ -n "$UPGRADE" ] && echo ok || echo "waiting|broken")"  # nothing reported yet in a new install
 doctor_says reading "ok|unknown"
 say "doctor: running and connected"
 
@@ -116,15 +150,9 @@ gnome-extensions enable "$UUID"; sleep 2
 doctor_says enabled ok; doctor_says running ok
 say "doctor notices the extension being switched off and on"
 
-# The hook exactly as Claude Code would start it, from the settings file.
-HOOK="$(python3 -c 'import json; print(json.load(open(".claude/settings.json"))["hooks"]["UserPromptSubmit"][-1]["hooks"][0]["command"])')"
-echo '{"hook_event_name":"UserPromptSubmit","session_id":"release-check","cwd":"/tmp","prompt":"hello"}' | sh -c "$HOOK"
-seen=""
-for _ in $(seq 1 50); do
-  if "$REPO/scripts/devctl.sh" state | grep -q release-check; then seen=1; break; fi
-  sleep 0.2
-done
-[ -n "$seen" ] || fail "a report from the installed hook never reached the extension"
+HOOK="$(registered_hook .claude)"
+prompt release-check "$HOOK"
+shown release-check || fail "a report from the installed hook never reached the extension"
 say "a prompt in Claude Code reaches the top bar"
 # A settings file can outlive the hook. Claude Code reads a failing hook as
 # "block this prompt", so the registered command has to end well without it.
@@ -135,15 +163,30 @@ doctor_says reports-claude-code ok
 echo '{"hook_event_name":"SessionEnd","session_id":"release-check","cwd":"/tmp"}' | sh -c "$HOOK"
 sleep 4
 
+if [ -n "$UPGRADE" ]; then
+  [ "$(registered_hook work/claude)" = "$HOOK" ] || fail "the settings in the second Claude folder were not moved"
+  [ ! -e .config/opencode/plugins/ai-activity-monitor.js ] || fail "the old OpenCode plugin is still there"
+  shown before-upgrade || fail "a session from before the upgrade is not in the top bar"
+  prompt still-open "$OLD_HOOK" || fail "an open session was blocked"
+  shown still-open || fail "a session that still runs the old hook is not in the top bar"
+  say "sessions that were open during the upgrade stay in the top bar"
+  # The oldest versions wrote the command without a guard: a missing file would block the prompt.
+  prompt unguarded "python3 '$HOME/.local/share/ai-activity-monitor/aimon_hook.py'" || fail "an open session was blocked"
+  shown unguarded || fail "the stand in does not pass events on"
+  left="$(cd "$HOME" && find . -path '*ai-activity-monitor*' -type f -not -path './.cache/*')"
+  [ "$left" = ./.local/share/ai-activity-monitor/aimon_hook.py ] || { echo "$left"; fail "more than the stand in has the earlier name"; }
+  say "only the stand in for the old hook has the earlier name"
+else
 DISPLAY_NAME="$(grep -o "Using Wayland display name '[^']*'" "$DEV/shell.log" | head -1 | cut -d"'" -f2)"
 mkdir -p "$DEV/e2e"
-AIMON_E2E_DIR="$DEV/e2e" AIMON_SPOOL_DIR="$XDG_RUNTIME_DIR/ai-activity-monitor/spool" \
+AIMON_E2E_DIR="$DEV/e2e" AIMON_SPOOL_DIR="$XDG_RUNTIME_DIR/glanceagent/spool" \
   python3 -I "$REPO/tests/e2e/presence_e2e.py" "$DISPLAY_NAME"
 [ -n "$OUT" ] && cp "$DEV/e2e/final.png" "$OUT/release-final.png" 2>/dev/null || true
+fi
 
 "$GA" uninstall
-left="$(find "$HOME" \( -path '*glanceagent*' -o -path '*ai-activity-monitor*' \) -not -path '*/.cache/*' | head)"
+left="$(find "$HOME" \( -path '*glanceagent*' -o -path '*ai-activity-monitor*' \) -not -path '*/.cache/*' -not -name 'settings.json.glanceagent-backup-*' | head)"
 [ -z "$left" ] || { echo "$left"; fail "uninstall left files behind"; }
 python3 -c 'import json; a,b=[json.load(open(p)) for p in (".claude/settings.json","../settings.before")]; assert a == b, a' || fail "uninstall changed the user's own settings"
 say "uninstall leaves nothing and keeps the user's own hooks"
-echo "RELEASE PASS"
+echo "RELEASE PASS${UPGRADE:+ (upgrade)}"

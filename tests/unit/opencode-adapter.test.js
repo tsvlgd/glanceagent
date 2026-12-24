@@ -1,7 +1,11 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {mapEvent, createTracker, oneLine, commandLine} from '../../adapters/opencode/ai-activity-monitor.js';
+import os from 'node:os';
+import path from 'node:path';
+import {execFileSync} from 'node:child_process';
+import {fileURLToPath, pathToFileURL} from 'node:url';
+import {mapEvent, createTracker, createRegistry, oneLine, commandLine} from '../../adapters/opencode/glanceagent.js';
 
 const kinds = (events, tr = createTracker()) => events.flatMap(e => mapEvent(e, tr)).map(p => `${p.session}:${p.kind}`);
 
@@ -160,7 +164,6 @@ test('location shutdown ends only the sessions in that location', () => {
 });
 
 test('registry: one writer, handover on dispose, final dispose ends sessions', async () => {
-    const {createRegistry} = await import('../../adapters/opencode/ai-activity-monitor.js');
     const written = [];
     const queues = [];
     // Fake ctx whose event bus yields events pushed into its queue until aborted.
@@ -193,6 +196,46 @@ test('registry: one writer, handover on dispose, final dispose ends sessions', a
     assert.deepEqual(written, ['s:session_start', 's:prompt'], 'the survivor took over');
     reg.remove(reg.instances[0]);
     assert.deepEqual(written.at(-1), 's:session_end');
+});
+
+test('earlier and current plugin file in one server: every event once, in the current folder', async t => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'glanceagent-'));
+    const [home, run] = [path.join(root, 'home'), path.join(root, 'run')];
+    execFileSync('python3', ['-B', fileURLToPath(new URL('../e2e/old_layout.py', import.meta.url)), home, run, path.join(home, '.claude/settings.json')]);
+    const plugins = path.join(home, '.config/opencode/plugins');
+    fs.copyFileSync(new URL('../../adapters/opencode/glanceagent.js', import.meta.url), path.join(plugins, 'glanceagent.js'));
+    fs.writeFileSync(path.join(plugins, 'package.json'), '{"type": "module"}');
+    const env = {runtime: process.env.XDG_RUNTIME_DIR, spool: process.env.AIMON_SPOOL_DIR};
+    const key = Symbol.for('ai-activity-monitor.registry');
+    t.after(() => {
+        delete globalThis[key];
+        for (const [name, value] of [['XDG_RUNTIME_DIR', env.runtime], ['AIMON_SPOOL_DIR', env.spool]]) {
+            if (value === undefined)
+                delete process.env[name];
+            else
+                process.env[name] = value;
+        }
+        fs.rmSync(root, {recursive: true});
+    });
+    delete process.env.AIMON_SPOOL_DIR;
+    for (const order of [['ai-activity-monitor.js', 'glanceagent.js'], ['glanceagent.js', 'ai-activity-monitor.js']]) {
+        delete globalThis[key];
+        const name = order[0].slice(0, 2);
+        process.env.XDG_RUNTIME_DIR = path.join(run, name);
+        const event = {type: 'session.created', data: {sessionID: 's', location: {directory: '/p'}}};
+        const ctx = {event: {subscribe: () => ({async *[Symbol.asyncIterator]() {
+            await new Promise(r => setTimeout(r, 20)); // until both are loaded
+            yield event;
+        }})}};
+        const disposers = [];
+        for (const file of order)
+            disposers.push(await (await import(`${pathToFileURL(path.join(plugins, file))}?${name}`)).default.setup(ctx));
+        await new Promise(r => setTimeout(r, 60));
+        assert.deepEqual(fs.readdirSync(process.env.XDG_RUNTIME_DIR), ['glanceagent'], order.join(', '));
+        const lines = fs.readFileSync(path.join(process.env.XDG_RUNTIME_DIR, 'glanceagent/spool/opencode--s.jsonl'), 'utf8').trim().split('\n');
+        assert.equal(lines.length, 1);
+        disposers.forEach(dispose => dispose());
+    }
 });
 
 test('redaction shares vectors with the Claude adapter', async () => {

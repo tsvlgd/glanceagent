@@ -9,10 +9,10 @@ import path from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {SessionStore} from '../../extension/glanceagent@mehfooj.dev/lib/core/store.js';
-import {mapEvent, createTracker, createWriter} from '../../adapters/opencode/ai-activity-monitor.js';
+import {mapEvent, createTracker, createWriter} from '../../adapters/opencode/glanceagent.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const HOOK = path.join(ROOT, 'adapters/claude-code/aimon_hook.py');
+const HOOK = path.join(ROOT, 'adapters/claude-code/glanceagent_hook.py');
 
 function replay(dir) {
     const store = new SessionStore();

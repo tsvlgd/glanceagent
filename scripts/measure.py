@@ -20,7 +20,7 @@ import tempfile
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-HOOK = os.path.join(ROOT, "adapters", "claude-code", "aimon_hook.py")
+HOOK = os.path.join(ROOT, "adapters", "claude-code", "glanceagent_hook.py")
 CLK = os.sysconf("SC_CLK_TCK")
 
 

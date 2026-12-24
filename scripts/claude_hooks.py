@@ -5,12 +5,14 @@
   claude_hooks.py install   <settings.json> <hook_script> [--dry-run]
   claude_hooks.py uninstall <settings.json> [--dry-run]
   claude_hooks.py status    <settings.json>
+  claude_hooks.py outdated  < list of settings files, one per line
 
-Only hooks whose command contains MARKER are ever added or removed; every
+Only hooks whose command names our hook file are ever added or removed; every
 other hook and setting keeps its meaning (the file is written again with 2
 space indentation). A timestamped backup is written before any change, and
 nothing is written when nothing changes. "check" says whether install would
-succeed, without changing anything.
+succeed, without changing anything. "outdated" prints the listed files that
+still name the hook by its earlier name.
 """
 
 import json
@@ -20,7 +22,8 @@ import shutil
 import sys
 import time
 
-MARKER = "aimon_hook.py"
+HOOK = "glanceagent_hook.py"
+OLD_HOOK = "aimon_hook.py"  # its name in earlier versions
 EVENTS = [
     "SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure",
     "PermissionRequest", "Notification", "Stop", "StopFailure", "PreCompact", "SessionEnd",
@@ -37,7 +40,7 @@ def load(path):
 
 
 def is_ours(hook):
-    return isinstance(hook, dict) and MARKER in str(hook.get("command", ""))
+    return isinstance(hook, dict) and any(name in str(hook.get("command", "")) for name in (HOOK, OLD_HOOK))
 
 
 def problem(settings):
@@ -63,6 +66,26 @@ def registered(settings):
         if commands:
             found[event] = commands
     return found
+
+
+def outdated(path):
+    """Does this file still register the hook under its earlier name?
+
+    A file that is not valid just now counts when it mentions that name: it can
+    be repaired later. One that cannot be read is of no use to Claude Code either.
+    """
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            text = fh.read()
+    except OSError:
+        return False
+    try:
+        settings = json.loads(text)
+        if not problem(settings):
+            return any(OLD_HOOK in c for commands in registered(settings).values() for c in commands)
+    except ValueError:
+        pass
+    return OLD_HOOK in text
 
 
 def strip(settings):
@@ -133,14 +156,14 @@ def write(path, settings):
     if old:
         with open(path, "rb") as fh:
             data = fh.read()
-        base = f"{path}.aimon-backup-{time.strftime('%Y%m%d-%H%M%S')}"
+        base = f"{path}.glanceagent-backup-{time.strftime('%Y%m%d-%H%M%S')}"
         backup, n = base, 1
         while os.path.exists(backup):  # never overwrite an earlier backup
             backup = f"{base}.{n}"
             n += 1
         write_private(backup, data, like=path)
         print(f"backup: {backup}")
-    tmp = f"{path}.aimon-tmp"
+    tmp = f"{path}.glanceagent-tmp"
     if os.path.lexists(tmp):
         os.unlink(tmp)
     write_private(tmp, (json.dumps(settings, indent=2, ensure_ascii=False) + "\n").encode("utf-8"), like=old)
@@ -155,6 +178,11 @@ def not_writable(path):
 
 
 def main(argv):
+    if argv[1:] == ["outdated"]:
+        for path in sys.stdin.read().splitlines():
+            if outdated(path):
+                print(path)
+        return 0
     if len(argv) < 3 or argv[1] not in ("check", "install", "uninstall", "status") or (argv[1] == "install" and len(argv) < 4):
         print(__doc__)
         return 2

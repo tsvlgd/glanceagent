@@ -73,7 +73,7 @@ class ReleaseTests(unittest.TestCase):
 
     def test_holds_only_what_a_user_needs(self):
         names = "\n".join(self.names)
-        for wanted in ("/glanceagent", "/INSTALL.md", "/LICENSE", "/aimon_hook.py", "/gschemas.compiled", "/metadata.json"):
+        for wanted in ("/glanceagent", "/INSTALL.md", "/LICENSE", "/glanceagent_hook.py", "/moved_hook.py", "/gschemas.compiled", "/metadata.json"):
             self.assertIn(wanted, names)
         for unwanted in ("devcontrol", "tests/", "docs/", ".git", "__pycache__"):
             self.assertNotIn(unwanted, names)
@@ -121,8 +121,8 @@ class ReleaseTests(unittest.TestCase):
         for name in ("metadata.json", "schemas/gschemas.compiled", ".enabled-extensions.before"):
             shipped.pop(name)
         self.assertEqual(changed(repo, shipped), [])
-        with open(self.pc.in_home(".config/opencode/plugins/ai-activity-monitor.js"), "rb") as a, \
-                open(os.path.join(ROOT, "adapters", "opencode", "ai-activity-monitor.js"), "rb") as b:
+        with open(self.pc.in_home(".config/opencode/plugins/glanceagent.js"), "rb") as a, \
+                open(os.path.join(ROOT, "adapters", "opencode", "glanceagent.js"), "rb") as b:
             self.assertEqual(a.read(), b.read())
         # The download can go: the installed command does the rest.
         command = self.pc.in_home(".local/bin/glanceagent")
@@ -130,7 +130,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(again.returncode, 0, again.stderr)
         r = subprocess.run([command, "uninstall"], env=self.pc.env, capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
-        left = [f for f in self.pc.files() if ".aimon-backup-" not in f]
+        left = [f for f in self.pc.files() if ".glanceagent-backup-" not in f]
         self.assertEqual(left, [".claude/settings.json"])
         self.assertFalse(os.path.lexists(command))
         with open(self.pc.in_home(".claude/settings.json")) as fh:
@@ -160,7 +160,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(self.pc.run("install", root=self.release).returncode, 0)
         self.assertTrue(os.path.islink(self.pc.in_home(".claude/settings.json")))
         with open(real) as fh:
-            self.assertIn("aimon_hook.py", fh.read())
+            self.assertIn("glanceagent_hook.py", fh.read())
 
     def test_broken_claude_settings_are_left_alone(self):
         path = self.pc.in_home(".claude/settings.json")
