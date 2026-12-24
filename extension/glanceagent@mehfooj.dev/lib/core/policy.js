@@ -18,7 +18,7 @@ export const DEFAULT_POLICY = Object.freeze({
     notifyTerminated: true,
     // Quick turns are usually watched live; do not notify for them.
     minTurnSeconds: 15,
-    // Same session and same kind within this window is suppressed.
+    // The same result of the same session within this window is suppressed.
     dedupeSeconds: 30,
 });
 
@@ -58,8 +58,10 @@ export function decideNotification(prev, next, ctx, policy = DEFAULT_POLICY) {
             return null;
     }
 
+    // Every approval and question counts, however soon it follows the last one.
+    const asks = kind === NotifyKind.APPROVAL || kind === NotifyKind.INPUT;
     const memo = ctx.lastNotified?.get(next.key);
-    if (!asksAnew && memo && memo.kind === kind && ctx.now - memo.at < policy.dedupeSeconds)
+    if (!asks && memo && memo.kind === kind && ctx.now - memo.at < policy.dedupeSeconds)
         return null;
 
     return {kind, urgent: kind === NotifyKind.APPROVAL || kind === NotifyKind.INPUT || kind === NotifyKind.ERROR};

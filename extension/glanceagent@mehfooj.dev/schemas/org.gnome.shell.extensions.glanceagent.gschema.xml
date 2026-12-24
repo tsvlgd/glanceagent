@@ -49,6 +49,11 @@
       <summary>Notify on approval needed</summary>
       <description>Show a notification when an agent waits for approval.</description>
     </key>
+    <key name="approvals-get-through" type="b">
+      <default>true</default>
+      <summary>Always show approvals and questions</summary>
+      <description>Show them over fullscreen windows and while Do Not Disturb is on, until they are answered.</description>
+    </key>
     <key name="notify-error" type="b">
       <default>true</default>
       <summary>Notify on error</summary>

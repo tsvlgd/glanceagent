@@ -119,10 +119,11 @@ because parallel hook processes can deliver them out of order.
 Notify on: approval or input needed (urgent), error (urgent), completion of
 a turn of at least 15 seconds, unexpected termination. Old events
 read again after a restart are silent, but a question that is still open is shown
-again. The same kind for the same session within 30
-seconds is suppressed. Each session owns at most one notification, replaced
+again. The same result for the same session within 30
+seconds is suppressed; approvals and questions never are. Each session owns at most one notification, replaced
 in place, and an approval notification is withdrawn as soon as the agent moves
-on.
+on. Approvals and questions are shown over fullscreen windows and under Do Not
+Disturb too, unless `approvals-get-through` is off.
 
 Presence: when the user is already looking at the session, a new attention
 state is marked as seen at once, so there is no notification, no bounce and no

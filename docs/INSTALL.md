@@ -76,8 +76,6 @@ The backups of your Claude Code settings (`settings.json.aimon-backup-*`) stay.
 * GNOME on Wayland only. KDE and other desktops do not work.
 * The button that opens a session switches to the right tab in GNOME Terminal.
   In other terminals it brings the window forward.
-* With a fullscreen window or Do Not Disturb on, you may not see that an agent
-  waits for your approval.
 * With several monitors, the icons are on the main one.
 
 Claude and OpenCode are trademarks of their owners. GlanceAgent is not

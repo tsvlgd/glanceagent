@@ -12,9 +12,10 @@ import {formatDuration} from './core/model.js';
 import {providerInfo} from './providers.js';
 
 export class Notifier {
-    constructor(extensionDir, {onFocus}) {
+    constructor(extensionDir, {onFocus, getThrough}) {
         this._dir = extensionDir;
         this._onFocus = onFocus;
+        this._getThrough = getThrough;
         this._source = null;
         this._bySession = new Map();
         this._kinds = new Map();
@@ -50,6 +51,15 @@ export class Notifier {
             title: session.waitingKind === 'input' ? `${name} is waiting for input` : `${name} needs your approval`,
             body: `${session.detail}${dir ? `\n${GLib.path_get_basename(dir)}` : ''}`,
         };
+    }
+
+    // GNOME holds banners back over a fullscreen window and under Do Not Disturb.
+    // Only a critical one is always shown, and it stays until it is answered.
+    _urgency({kind, urgent}) {
+        const {NORMAL, HIGH, CRITICAL} = MessageTray.Urgency;
+        if ((kind === NotifyKind.APPROVAL || kind === NotifyKind.INPUT) && this._getThrough())
+            return CRITICAL;
+        return urgent ? HIGH : NORMAL;
     }
 
     // The session still waits, but for another request than the one shown:
@@ -99,7 +109,7 @@ export class Notifier {
             title,
             body,
             gicon: this._icon(session.provider),
-            urgency: decision.urgent ? MessageTray.Urgency.HIGH : MessageTray.Urgency.NORMAL,
+            urgency: this._urgency(decision),
         });
         if (decision.kind !== NotifyKind.TERMINATED)
             n.addAction('Focus terminal', () => this._onFocus(session.key));

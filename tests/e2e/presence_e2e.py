@@ -153,7 +153,7 @@ for app in ("org.test.Terminal", "org.test.Editor"):
         try: os.unlink(os.path.join(STATE, f))
         except OSError: pass
     ctl("spawn", PYTHON, "-I", f"{HERE}/fake_window.py", app, "start", STATE, NESTED)
-for _ in range(50):
+for _ in range(150):
     if all(os.path.exists(os.path.join(STATE, f"{a}.pid")) for a in ("org.test.Terminal", "org.test.Editor")):
         break
     time.sleep(0.2)
@@ -300,6 +300,33 @@ check("J still one notification", notes(state()) == base + 1, state()["notificat
 focus(T1)
 check("J seen: the icon rests", at_rest(), panel(state()))
 emit(S1, "permission_resolved", request="r1"); wait_state(S1, "working")
+
+# M. An approval gets through a fullscreen window and Do Not Disturb; a result
+# does not, and neither does an approval once the user has switched that off.
+def banner(want, timeout=6):
+    return wait_for(lambda st: (want in (st["banner"] or "")) if want else not st["banner"], timeout)
+
+focus("notes.txt")
+ctl("tray-clear")
+for name, on, off in (("fullscreen", ("fullscreen",), ("fullscreen",)), ("Do Not Disturb", ("dnd", "on"), ("dnd", "off"))):
+    ctl(*on); time.sleep(0.8)
+    turn(S1)
+    check(f"M {name}: a result stays quiet", not banner("finished", 2), state()["banner"])
+    emit(S1, "prompt", detail="x", pid=PID[S1], title=T1); wait_state(S1, "working")
+    emit(S1, "permission", detail="Approve: through", request=f"m-{name}", title=T1)
+    check(f"M {name}: an approval is shown", banner("needs your approval"), state()["banner"])
+    emit(S1, "permission_resolved", request=f"m-{name}"); wait_state(S1, "working")
+    check(f"M {name}: gone once answered", banner(None), state()["banner"])
+    ctl(*off); time.sleep(0.5)
+ctl("set", "approvals-get-through", "false")
+ctl("dnd", "on"); time.sleep(0.8)
+emit(S1, "permission", detail="Approve: held", request="m-off", title=T1); wait_state(S1, "waiting")
+check("M switched off: held back again", not banner("needs your approval", 2), state()["banner"])
+ctl("dnd", "off"); ctl("set", "approvals-get-through", "true")
+emit(S1, "permission_resolved", request="m-off"); wait_state(S1, "working")
+emit(S1, "permission", detail="Approve: at once", request="m-next", title=T1)
+check("M the next approval right after: shown", banner("needs your approval"), state()["banner"])
+emit(S1, "permission_resolved", request="m-next"); wait_state(S1, "working")
 
 # K. The other ways out of the hopping: an answer, and Dismiss. The desktop
 # tile does the same as the icon, and neither moves where nobody can see it.

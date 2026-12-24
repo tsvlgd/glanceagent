@@ -33,15 +33,26 @@ test('replay after shell restart never notifies', () => {
     assert.equal(feed(st, 'turn_error', {}, {replaying: true}).notify, null);
 });
 
-test('same kind for the same session is deduplicated within the window', () => {
+test('the same result is not repeated within the window', () => {
     const st = new SessionStore();
     feed(st, 'session_start');
     feed(st, 'prompt');
-    assert.equal(feed(st, 'permission').notify.kind, 'approval');
-    feed(st, 'tool_end');
-    assert.equal(feed(st, 'permission').notify, null);
-    feed(st, 'tool_end');
-    assert.equal(feed(st, 'permission', {dt: 60}).notify.kind, 'approval');
+    assert.equal(feed(st, 'turn_error').notify.kind, 'error');
+    feed(st, 'prompt');
+    assert.equal(feed(st, 'turn_error').notify, null);
+    feed(st, 'prompt');
+    assert.equal(feed(st, 'turn_error', {dt: 60}).notify.kind, 'error');
+});
+
+test('every approval and question notifies, however soon it follows', () => {
+    const st = new SessionStore();
+    feed(st, 'session_start');
+    feed(st, 'prompt');
+    for (const [kind, want] of [['permission', 'approval'], ['permission', 'approval'], ['input_needed', 'input'], ['input_needed', 'input']]) {
+        assert.equal(feed(st, kind).notify?.kind, want);
+        assert.equal(feed(st, kind).notify, null, 'told twice, one notification');
+        feed(st, 'tool_end');
+    }
 });
 
 test('repeated waiting events do not renotify', () => {
