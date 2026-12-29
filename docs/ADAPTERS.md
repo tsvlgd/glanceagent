@@ -28,10 +28,34 @@ every adapter keeps. The events are listed in [EVENTS.md](EVENTS.md).
 1. Write the adapter in `adapters/<agent>/`.
 2. Add one entry to `lib/providers.js`: name, icon, and how the agent titles its
    terminal tab. Nothing in `lib/core` changes.
-3. Record a real session as a fixture in `tests/fixtures/` and add it to
-   `tests/integration/contract.test.js`. Remove names, paths and text first.
+3. Record a real session as a fixture and add the adapter to `ADAPTERS` in
+   `tests/integration/conformance.test.js`. See below.
 4. Teach `scripts/install.sh`, `scripts/uninstall.sh` and `scripts/doctor.py`
    about it.
+
+## Record a session
+
+Agents change what they report. `tests/integration/conformance.test.js` replays
+recordings of real sessions through the adapters and checks every step. When a
+new version of an agent is out, record it:
+
+```bash
+scripts/record_session.py claude     # needs a signed in Claude Code, takes about three minutes
+scripts/record_session.py opencode   # needs OpenCode 2, uses a pretend model
+npm test
+```
+
+The script answers every prompt itself in a temporary folder and writes
+`tests/fixtures/<agent>-<version>.json`. If it stops because an event never came,
+the agent has changed there. Claude Code uses a little of your plan and keeps the
+session in its history.
+
+Each step holds the event (`event`), what the user has in front of them after it
+(`now`), and the questions and approvals still open (`waits`). The script removes
+ids, paths, prompts, file contents and tool output, and puts `PRIVATE` in their
+place; the test fails when an adapter reports that word. Read the file before you
+publish it: check that nothing of yours is left and that `now` and `waits` are
+true.
 
 ## What the tests check
 
@@ -40,4 +64,5 @@ every adapter keeps. The events are listed in [EVENTS.md](EVENTS.md).
 | Silent, always succeeds, bounded wait | `EndToEndProcessTests` in `tests/python/test_claude_hook.py` |
 | Secrets removed the same way everywhere | `tests/redaction_vectors.json` |
 | Nothing lost with many writers | `ConcurrencyTests` in `tests/python/test_claude_hook.py` |
-| Real events give the right states | `tests/integration/contract.test.js` |
+| Real sessions give the right states and texts, and every session ends | `tests/integration/conformance.test.js` |
+| Rare and older cases | `tests/integration/contract.test.js` |

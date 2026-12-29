@@ -1,6 +1,6 @@
-// Contract test: real adapter output must be accepted by the extension store
-// and drive the expected states. Runs the Claude hook as a subprocess and the
-// OpenCode writer in process, both into a temporary spool directory.
+// Contract test: cases the recordings of conformance.test.js do not hold. Runs
+// the Claude hook as a subprocess and the OpenCode writer in process, both into
+// a temporary spool directory.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -21,30 +21,6 @@ function replay(dir) {
             assert.ok(store.ingestLine(line), `rejected line from ${f}: ${line}`);
     return store;
 }
-
-test('claude hook output drives the store through a full turn with approval', () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimon-'));
-    const send = (name, extra = {}) => execFileSync('python3', [HOOK], {
-        input: JSON.stringify({session_id: 'cc-1', cwd: '/w/demo', hook_event_name: name, ...extra}),
-        env: {...process.env, AIMON_SPOOL_DIR: dir},
-    });
-    send('SessionStart', {source: 'startup'});
-    send('UserPromptSubmit', {prompt: 'refactor'});
-    send('PreToolUse', {tool_name: 'Bash', tool_input: {command: 'npm test'}});
-    let s = replay(dir).get('claude-code:cc-1');
-    assert.equal(s.state, 'working');
-    assert.equal(s.detail, 'Running npm test');
-    assert.ok(s.pid > 1, 'agent pid recorded');
-    send('PermissionRequest', {tool_name: 'Bash', tool_input: {command: 'git push'}});
-    assert.equal(replay(dir).get('claude-code:cc-1').state, 'waiting');
-    send('PostToolUse', {tool_name: 'Bash'});
-    send('Stop');
-    s = replay(dir).get('claude-code:cc-1');
-    assert.equal(s.state, 'completed');
-    send('SessionEnd', {reason: 'prompt_input_exit'});
-    assert.equal(replay(dir).byProvider().size, 0);
-    fs.rmSync(dir, {recursive: true});
-});
 
 test('opencode writer output is accepted by the store', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimon-'));
@@ -70,44 +46,6 @@ test('opencode writer output is accepted by the store', () => {
     const mode = fs.statSync(path.join(dir, fs.readdirSync(dir)[0])).mode & 0o777;
     assert.equal(mode, 0o600);
     fs.rmSync(dir, {recursive: true});
-});
-
-// Feeds captured OpenCode events through the real mapper and store, and after
-// each one compares what is shown with the approvals that are really open.
-function replayCaptured(name) {
-    const events = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/opencode-2.3.0.json'), 'utf8'))[name];
-    const root = `opencode:${events[0].data.sessionID}`;
-    const store = new SessionStore();
-    const tr = createTracker();
-    const open = new Set();
-    const states = [];
-    let ts = 1000;
-    for (const e of events) {
-        ts += 1;
-        for (const p of mapEvent(e, tr))
-            store.ingestLine(JSON.stringify({v: 1, ts, provider: 'opencode', ...p}));
-        if (e.type === 'permission.asked')
-            open.add(e.data.id);
-        if (e.type === 'permission.replied')
-            open.delete(e.data.requestID);
-        const s = store.get(root);
-        states.push(s.state);
-        if (open.size)
-            assert.equal(s.state, 'waiting', `${open.size} approval open after ${e.type}, shown as ${s.state} "${s.detail}"`);
-    }
-    return {states, last: store.get(root)};
-}
-
-test('opencode: answering one of two approvals keeps the other one waiting', () => {
-    const {states, last} = replayCaptured('twoParallelApprovals');
-    assert.ok(states.includes('waiting'));
-    assert.equal(last.state, 'completed');
-});
-
-test('opencode: a subagent waiting for approval outlives the main turn', () => {
-    const {states, last} = replayCaptured('backgroundSubagent');
-    assert.ok(states.includes('waiting'));
-    assert.equal(last.state, 'completed');
 });
 
 // The event order of a real Claude Code 2.1.351 session: a question
