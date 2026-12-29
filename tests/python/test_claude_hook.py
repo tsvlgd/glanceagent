@@ -1,13 +1,16 @@
 """Unit tests for the Claude Code hook adapter (stdlib unittest)."""
 
+import ast
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 HOOK = os.path.join(ROOT, "adapters", "claude-code", "glanceagent_hook.py")
@@ -282,3 +285,89 @@ class SessionTitleTests(unittest.TestCase):
         sub = hook.build_event(p("PermissionRequest", tool_name="Bash", tool_input={},
                                  agent_id="a1", transcript_path=path), now=1.0)
         self.assertNotIn("title", sub)
+
+
+class AgentProcessTests(unittest.TestCase):
+    """Which process stands for the session, on computers set up differently."""
+
+    def agent(self, *names):
+        """names: the hook's parent first, then its parents. Returns the one chosen."""
+        with tempfile.TemporaryDirectory() as proc:
+            for i, name in enumerate(names):
+                pid, parent = 100 + i, 101 + i if i + 1 < len(names) else 1
+                os.mkdir(os.path.join(proc, str(pid)))
+                with open(os.path.join(proc, str(pid), "stat"), "w") as fh:
+                    fh.write(f"{pid} ({name}) S {parent} 0 0\n")
+            with mock.patch.object(hook, "PROC", proc), mock.patch("os.getppid", return_value=100):
+                pid = hook.find_agent_pid()
+        return pid and names[pid - 100]
+
+    def test_started_directly_or_through_a_shell(self):
+        self.assertEqual(self.agent("claude", "bash", "gnome-terminal-"), "claude")
+        self.assertEqual(self.agent("sh", "claude", "zsh", "kitty"), "claude")
+        self.assertEqual(self.agent("fish", "claude", "fish", "kitty"), "claude")
+
+    def test_under_node_or_named_after_its_version(self):
+        for name in ("node", "MainThread", "node-MainThread", "bun", "2.1.358"):
+            self.assertEqual(self.agent("sh", name, "bash", "ptyxis-agent"), name)
+
+    def test_npx_and_wrapper_scripts_are_not_the_agent(self):
+        self.assertEqual(self.agent("sh", "claude", "sh", "npm exec claude", "bash"), "claude")
+        self.assertEqual(self.agent("sh", "node", "claude-work", "bash", "kitty"), "node")
+        self.assertEqual(self.agent("sh", "node", "claude", "bash", "kitty"), "node")
+
+    def test_in_tmux_the_agent_and_not_the_tmux_server(self):
+        self.assertEqual(self.agent("sh", "claude", "zsh", "tmux: server", "systemd"), "claude")
+
+    def test_an_unknown_name_is_better_than_none(self):
+        self.assertEqual(self.agent("sh", "my agent (x)", "bash", "kitty"), "my agent (x)")
+        self.assertIsNone(self.agent("sh", "bash"))
+
+    def pids_count(self, namespace, *names):
+        with tempfile.TemporaryDirectory() as proc:
+            for i, name in enumerate(names):
+                os.mkdir(os.path.join(proc, str(i + 1)))
+                with open(os.path.join(proc, str(i + 1), "comm"), "w") as fh:
+                    fh.write(name + "\n")
+            with mock.patch.object(hook, "PROC", proc), mock.patch("os.stat", return_value=mock.Mock(st_ino=namespace)):
+                return hook.desktop_sees_our_pids()
+
+    def test_process_numbers_of_a_container_are_not_reported(self):
+        self.assertTrue(self.pids_count(0xEFFFFFFC, "systemd", "claude"))
+        self.assertFalse(self.pids_count(4026532922, "bash", "claude"))
+        self.assertTrue(self.pids_count(4026532922, "bash", "gnome-shell", "claude"))
+
+    def test_in_a_real_container(self):
+        box = ["unshare", "--user", "--map-root-user", "--pid", "--fork", "--mount-proc"]
+        try:
+            allowed = subprocess.run([*box, "true"], capture_output=True).returncode == 0
+        except OSError:
+            allowed = False
+        if not allowed:
+            self.skipTest("this computer does not allow it")
+        for prefix, reported in (([], True), (box, False)):
+            with tempfile.TemporaryDirectory() as tmp:
+                agent = os.path.join(tmp, "claude")
+                shutil.copy(shutil.which("bash"), agent)
+                subprocess.run([*prefix, agent, "-c", '"$0" "$1"; true', sys.executable, HOOK], input=json.dumps(p("UserPromptSubmit", prompt="hi")),
+                               text=True, env={**os.environ, "AIMON_SPOOL_DIR": tmp}, timeout=10, check=True)
+                with open(os.path.join(tmp, "claude-code--s-1.jsonl")) as fh:
+                    self.assertEqual("pid" in json.loads(fh.readline()), reported)
+
+
+class PythonTests(unittest.TestCase):
+    def test_the_oldest_supported_python_can_read_the_hook(self):
+        with open(HOOK, encoding="utf-8") as fh:
+            ast.parse(fh.read(), feature_version=(3, 9))
+
+    def test_without_python_the_prompt_is_not_blocked(self):
+        # Claude Code reads exit status 2 as "block this prompt".
+        sys.path.insert(0, os.path.join(ROOT, "scripts"))
+        try:
+            from claude_hooks import command_for
+        finally:
+            sys.path.pop(0)
+        with tempfile.TemporaryDirectory() as empty:
+            r = subprocess.run(["/bin/sh", "-c", command_for(HOOK)], env={"PATH": empty}, input="{}",
+                               capture_output=True, text=True, timeout=10)
+        self.assertEqual((r.returncode, r.stdout), (127, ""))
