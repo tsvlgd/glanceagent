@@ -8,6 +8,9 @@
 # GTK test windows stand in for a terminal (two Claude tabs) and an editor.
 import json, os, shutil, subprocess, sys, time
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from harness import switch_extension
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 HERE = os.path.dirname(os.path.abspath(__file__))
 WORK = os.environ.get("AIMON_E2E_DIR") or os.path.join(os.environ["XDG_RUNTIME_DIR"], "aimon-dev", "e2e")
@@ -593,6 +596,10 @@ emit(P1, "permission_resolved", request="p1")
 check("P without icons: answered, withdrawn", wait_for(lambda st: titles(st) == [OUT]), titles(state()))
 time.sleep(5)
 check("P later: still out, not told again", not state()["panel"] and titles(state()) == [OUT], (state()["panel"], titles(state())))
+# Locking the screen switches the extension off, and unlocking switches it on.
+switch_extension(False); switch_extension(True)
+check("P switched off and on: still out, and the list still says why", wait_for(lambda st: titles(st) == [OUT] and not st["panel"]), (state()["panel"], titles(state())))
+check("P what to do comes first, and no banner", not banner("GlanceAgent took", 2) and bodies(state())[0].startswith("Log out and in"), (state()["banner"], bodies(state())))
 emit(P1, "session_end", reason="other")
 
 # Leave nothing behind for the next run: end sessions, close windows.
