@@ -9,6 +9,7 @@ on:
     paths:
       - 'site/**'
       - 'extension/glanceagent@mehfooj.dev/lib/core/**'
+      - 'scripts/get.sh'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
