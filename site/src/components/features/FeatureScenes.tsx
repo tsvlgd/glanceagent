@@ -164,7 +164,7 @@ export function QuestionScene({base = '/'}: {base?: string}) {
             <div className="fx-card-head">
               <span className="fx-card-tile"><img src={`${base}logos/claude-code.svg`} alt="" width="22" height="22" /></span>
               <span className="fx-card-title"><b>Claude Code</b><small>auth-service</small></span>
-              <span className="fx-chip is-waiting">Needs you</span>
+              <span className="fx-chip is-waiting">Waiting</span>
             </div>
             <div className="fx-card-q">Allow edit to src/auth/session.ts?</div>
             <div className="fx-card-actions">

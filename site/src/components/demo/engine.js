@@ -48,10 +48,11 @@ export const agentOf = (provider) => AGENTS.find((a) => a.provider === provider)
 // Notification titles, mirrored from lib/notifier.js.
 export function notificationText(kind, s) {
   const name = agentOf(s.provider)?.name ?? s.provider;
+  const project = (s.projectDir || s.cwd || '').split('/').pop();
   switch (kind) {
   case 'approval': return {title: `${name} needs your approval`, body: s.detail};
   case 'input': return {title: `${name} is waiting for input`, body: s.detail};
-  case 'completed': return {title: `${name} finished`, body: s.lastTurnSeconds ? `Task completed in ${formatDuration(s.lastTurnSeconds)}` : 'Task completed'};
+  case 'completed': return {title: project ? `${name} finished in ${project}` : `${name} finished`, body: s.lastTurnSeconds ? `Task completed in ${formatDuration(s.lastTurnSeconds)}` : 'Task completed'};
   case 'error': return {title: `${name} stopped with an error`, body: s.lastError || 'Agent error'};
   default: return {title: `${name} session ended unexpectedly`, body: ''};
   }

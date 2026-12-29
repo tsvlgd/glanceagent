@@ -46,9 +46,9 @@ const now: [string, string, string][] = [
   ['Repairs itself', 'If an icon is ever drawn wrongly, the bar is put right.', 'M20 12a8 8 0 1 1-2.5-5.8M20 3.5V8h-4.5'],
 ];
 const next: [string, string, string][] = [
-  ['First beta', 'One file to download, no git.', 'M12 4v10m0 0 4-4m-4 4-4-4M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2'],
+  ['Simple download', 'One file, no git.', 'M12 4v10m0 0 4-4m-4 4-4-4M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2'],
   ['More terminals', 'The right tab in Ptyxis, Kitty and tmux.', 'M4 5h16v14H4V5Zm4 5 2.5 2L8 14m5 0h3'],
-  ['GNOME extensions site', 'Install it like any other extension.', 'M9 4h6v4h5v12H4V8h5V4Z'],
+  ['Answer from the top bar', 'Approve without opening the terminal.', 'M5 12.5 10 17.5 19 7'],
 ];
 const plan = [{key: 'now', label: 'Here now', items: now}, {key: 'next', label: 'Coming next', items: next}];
 
@@ -72,7 +72,7 @@ const faq = [
     {q: 'Can I approve a request from the icon?', a: 'No. The card shows the request and takes you to the terminal, where you answer as usual.'},
     {q: 'Will I notice it in fullscreen or Do Not Disturb?', a: 'Yes. Approvals and questions still show, and stay until you deal with them. You can switch that off in the settings.'},
     {q: 'Can I run several sessions at once?', a: 'Yes. Each agent has one icon, with a number when it runs more than one session. The card opens on the session that needs you, and you can switch to the others.'},
-    {q: 'Why is there no icon after installing?', a: 'Log out and back in, restart OpenCode if it was open, then send your agent a message. Still nothing? Run `~/.local/bin/glanceagent doctor` and it tells you what to fix.'},
+    {q: 'Why is there no icon after installing?', a: 'Log out and back in, restart OpenCode if it was open, then send your agent a message. Still nothing? Run `~/.local/bin/glanceagent doctor` to see what to fix.'},
     {q: 'How do I update or remove it?', a: 'To update, run `git pull` in the glanceagent folder, then `./glanceagent install`. To remove it, run `~/.local/bin/glanceagent uninstall`. Log out and back in after either one.'},
   ]},
 ];
@@ -143,7 +143,7 @@ const faq = [
           <div class="feat-shot">
             <div class="notes" aria-hidden="true">
               <div class="note"><img src={logo.claude} alt="" width="22" height="22" /><span><b>Claude Code needs your approval</b><small>auth-service</small></span><time>now</time></div>
-              <div class="note note-old"><img src={logo.opencode} alt="" width="22" height="22" /><span><b>OpenCode finished in api-docs</b><small>Task completed in 3m</small></span><time>2m</time></div>
+              <div class="note note-old"><img src={logo.opencode} alt="" width="22" height="22" /><span><b>OpenCode finished in api‑docs</b><small>Task completed in 3m</small></span><time>2m</time></div>
             </div>
           </div>
         </article>
@@ -202,7 +202,7 @@ const faq = [
         <div class="install-copy">
           <h2 id="install-h">Up and running in three commands</h2>
           <p>Then log out and back in, and send your agent a message. Its icon appears in the top bar.</p>
-          <p class="install-note">You need GNOME 46 to 51, and Claude Code or OpenCode 2.</p>
+          <p class="install-note">You need GNOME 46 to 51 on Wayland, Python 3.9 or newer, and Claude Code or OpenCode 2.</p>
         </div>
         <div class="terminal">
           <div class="terminal-head">
@@ -482,7 +482,7 @@ const faq = [
   }
   @media (max-width: 56rem) {
     .install { grid-template-columns: 1fr; }
-    .is-next li { grid-template-columns: 1fr; gap: 10px; }
+    .is-next li { grid-template-columns: 1fr; align-content: start; gap: 10px; }
   }
   @media (max-width: 46rem) {
     .faq { grid-template-columns: 1fr; }
