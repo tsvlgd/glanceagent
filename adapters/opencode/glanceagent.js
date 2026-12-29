@@ -131,6 +131,13 @@ function describeForm(form) {
     return oneLine(question || form?.title, 100) || 'Question for you';
 }
 
+// Interrupting a command also fails it, with the place of its output file as the
+// first line of the error.
+function describeFailure(error) {
+    const text = error?.message ?? 'Tool failed';
+    return /\binterrupted by the user\b/.test(text) ? 'Command interrupted' : oneLine(text, 100);
+}
+
 // OpenCode also submits text the user never typed (type "synthetic"), such as
 // a subagent's result. Name it like the Claude Code adapter does.
 function promptLine(item) {
@@ -269,7 +276,7 @@ export function mapEvent(e, tr) {
         return out;
     case 'session.tool.failed':
         tr.toolNames.delete(d.id);
-        emit('tool_error', {detail: oneLine(d.error?.message ?? 'Tool failed', 100), ...call});
+        emit('tool_error', {detail: describeFailure(d.error), ...call});
         return out;
     case 'permission.asked':
         announce();
