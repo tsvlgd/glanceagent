@@ -26,6 +26,12 @@
 .ga-pi:hover, .ga-pi.is-open { background: rgba(43, 48, 59, 0.1); }
 .ga-pi img { width: 18px; height: 18px; display: block; }
 .ga-pi > .dot { position: absolute; bottom: 1px; left: 50%; width: 4px; height: 4px; margin-left: -2px; }
+/* Marks, as in lib/ui/mark.js: a sign on the corner, a pill for a result. */
+.ga-m, .ga-tile-face { position: relative; }
+.ga-pi img.ga-sign { position: absolute; top: -4px; right: -5px; width: 18px; height: 18px; }
+.ga-tile-face img.ga-sign { position: absolute; top: -6px; right: -6px; width: 24px; height: 24px; }
+.ga-pi.is-done { display: inline-flex; align-items: center; justify-content: center; gap: 5px; width: 54px; height: 26px; border-radius: 13px; background: #DCF1E5; box-shadow: inset 0 0 0 1px #1F8A4C; }
+.ga-pi img.ga-check { width: 12px; height: 12px; }
 .ga-tray { display: flex; gap: 10px; margin-left: 10px; padding: 0 6px; }
 .ga-tray svg { width: 15px; height: 15px; fill: #2b303b; }
 

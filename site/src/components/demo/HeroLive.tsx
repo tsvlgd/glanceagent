@@ -6,7 +6,7 @@ import {useCallback, useEffect, useReducer, useRef, useState} from 'react';
 import {Stage} from '../stageshow/stage';
 import {useReducedMotion} from '../stageshow/reduced-motion';
 import type {Act} from '../stageshow/act';
-import {AGENTS, DemoEngine, LOG_LINES, SAYINGS, State, STATE_LABEL, agentOf, formatAgo, formatDuration, motionFor} from './engine.js';
+import {AGENTS, CHECK_IMAGE, DemoEngine, LOG_LINES, SAYINGS, State, STATE_LABEL, agentOf, formatAgo, formatDuration, markFor, motionFor, signImage} from './engine.js';
 import './demo.css';
 import './hero.css';
 
@@ -222,14 +222,16 @@ export default function HeroLive({base = '/'}: {base?: string}) {
                       const agg = aggs.get(a.provider);
                       const st = agg?.state ?? 'idle';
                       const open = card?.provider === a.provider && card.from === 'bar';
+                      const mark = markFor(agg);
                       return (
                         <button key={a.provider} type="button" data-target={`pi-${a.provider}`} data-cursor="pointer"
-                          className={`ga-pi is-${st}${open ? ' is-open' : ''}`}
+                          className={`ga-pi is-${st}${open ? ' is-open' : ''}${mark === 'done' ? ' is-done' : ''}`}
                           aria-label={`${a.name}: ${(STATE_LABEL as any)[st]}. Open preview`}
                           aria-expanded={open}
                           onClick={() => (open ? setCard(null) : openCard(a.provider, 'bar'))}>
-                          <Motion mode={motionFor(agg)} token={agg?.attentionSince} amp={3}><img src={logo(a)} alt="" width="18" height="18" /></Motion>
-                          <i className="dot" />
+                          <Motion mode={motionFor(agg)} token={agg?.attentionSince} amp={3}><img src={logo(a)} alt="" width="18" height="18" />{mark && mark !== 'done' && <img className="ga-sign" src={signImage(mark)} alt="" />}</Motion>
+                          {mark === 'done' && <img className="ga-check" src={CHECK_IMAGE} alt="" />}
+                          {!mark && <i className="dot" />}
                           {bubbles[a.provider] && <span className="ga-bubble ga-bubble-bar" aria-hidden="true">{bubbles[a.provider]}</span>}
                         </button>
                       );
@@ -245,13 +247,14 @@ export default function HeroLive({base = '/'}: {base?: string}) {
                 {AGENTS.map((a: any, i: number) => {
                   const agg = aggs.get(a.provider);
                   const st = agg?.state ?? 'idle';
+                  const mark = markFor(agg);
                   return (
                     <button key={a.provider} type="button" data-target={`tile-${a.provider}`}
                       className={`ga-tile is-${st}`} style={tiles[i]}
                       aria-label={`${a.name} desktop tile: ${(STATE_LABEL as any)[st]}. Open preview`}
                       onClick={() => openCard(a.provider, 'tile')}>
-                      <Motion mode={motionFor(agg)} token={agg?.attentionSince} amp={4}><span className="ga-tile-face"><img src={logo(a)} alt="" width="24" height="24" /></span></Motion>
-                      <i className="dot" />
+                      <Motion mode={motionFor(agg)} token={agg?.attentionSince} amp={4}><span className="ga-tile-face"><img src={logo(a)} alt="" width="24" height="24" />{mark && <img className="ga-sign" src={signImage(mark)} alt="" />}</span></Motion>
+                      <i className="dot" style={mark ? {visibility: 'hidden'} : undefined} />
                       {bubbles[a.provider] && <span className="ga-bubble ga-bubble-tile" aria-hidden="true">{bubbles[a.provider]}</span>}
                     </button>
                   );
