@@ -323,8 +323,13 @@ class AgentProcessTests(unittest.TestCase):
         self.assertEqual(self.agent("sh", "my agent (x)", "bash", "kitty"), "my agent (x)")
         self.assertIsNone(self.agent("sh", "bash"))
 
-    def pids_count(self, namespace, *names):
+    def test_a_program_that_starts_a_renamed_agent_is_not_the_agent(self):
+        self.assertEqual(self.agent("sh", ".claude-wrapped", "bash", "node"), ".claude-wrapped")
+        self.assertEqual(self.agent("sh", "cc", "bash", "bun"), "cc")
+
+    def pids_count(self, namespace, *names, own=None):
         with tempfile.TemporaryDirectory() as proc:
+            os.symlink(str(own or os.getpid()), os.path.join(proc, "self"))
             for i, name in enumerate(names):
                 os.mkdir(os.path.join(proc, str(i + 1)))
                 with open(os.path.join(proc, str(i + 1), "comm"), "w") as fh:
@@ -336,6 +341,8 @@ class AgentProcessTests(unittest.TestCase):
         self.assertTrue(self.pids_count(0xEFFFFFFC, "systemd", "claude"))
         self.assertFalse(self.pids_count(4026532922, "bash", "claude"))
         self.assertTrue(self.pids_count(4026532922, "bash", "gnome-shell", "claude"))
+        # Own numbers, but the computer's /proc: its gnome-shell proves nothing.
+        self.assertFalse(self.pids_count(4026532922, "bash", "gnome-shell", "claude", own=1))
 
     def test_in_a_real_container(self):
         box = ["unshare", "--user", "--map-root-user", "--pid", "--fork", "--mount-proc"]

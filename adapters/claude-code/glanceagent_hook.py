@@ -195,6 +195,8 @@ def desktop_sees_our_pids():
     try:
         if os.stat(f"{PROC}/self/ns/pid").st_ino == FIRST_PID_NAMESPACE:
             return True
+        if os.readlink(f"{PROC}/self") != str(os.getpid()):
+            return False  # /proc is the computer's, our own numbers mean nothing there
         pids = [name for name in os.listdir(PROC) if name.isdigit()]
     except OSError:
         return True
@@ -224,7 +226,8 @@ def find_agent_pid():
             ppid = int(stat[stat.rindex(")") + 2 :].split()[1])
         except (OSError, ValueError, IndexError):
             break
-        if AGENT.fullmatch(comm):
+        # A node or bun above an unknown program is what started it, a terminal say.
+        if AGENT.fullmatch(comm) and (fallback is None or comm.startswith("claude")):
             return pid
         if fallback is None and not HELPERS.fullmatch(comm):
             fallback = pid
