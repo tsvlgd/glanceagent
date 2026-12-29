@@ -84,7 +84,8 @@ class Scrubber:
         if key not in self.keep:
             return PRIVATE
         value = re.sub(re.escape(os.path.dirname(self.folder)) + r"[^\s\]]*", f"/{PRIVATE}", value.replace(self.folder, FOLDER))
-        return re.sub(r"\b[a-z]+_[0-9A-Za-z]{16,}", PRIVATE, value)
+        value = re.sub(r"(?<![\w./~])~?/[\w.@+-][^\s\"'\]]*", lambda m: m[0] if m[0].startswith((FOLDER, f"/{PRIVATE}")) else f"/{PRIVATE}", value)
+        return re.sub(r"[\w.+-]+@[\w-]+(\.[\w-]+)+|\b[a-z]+_[0-9A-Za-z]{16,}", PRIVATE, value)
 
 
 class Claude:
@@ -103,8 +104,9 @@ class Claude:
         elif name in ("PostToolUse", "PostToolUseFailure"):
             self.waits.pop(who, None)
         elif name in ("Stop", "Interrupt", "SessionEnd"):
-            self.state = {"Stop": "completed", "Interrupt": "idle", "SessionEnd": "ended"}[name]
-            self.waits.pop("", None)
+            if not who:  # a subagent does not end the turn
+                self.state = {"Stop": "completed", "Interrupt": "idle", "SessionEnd": "ended"}[name]
+            self.waits.pop(who, None)
         return e["session_id"]
 
 

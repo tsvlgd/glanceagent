@@ -39,10 +39,11 @@ TOOL_EVENTS = {"PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionReq
 def claude_version():
     """The installed Claude Code as (2, 1, 358), or None."""
     try:
-        out = subprocess.run(["claude", "--version"], capture_output=True, text=True, timeout=10, stdin=subprocess.DEVNULL).stdout
+        out = subprocess.run(["claude", "--version"], capture_output=True, encoding="utf-8", errors="replace",
+                             timeout=10, stdin=subprocess.DEVNULL).stdout
     except (OSError, subprocess.SubprocessError):
         return None
-    m = re.match(r"(\d+)\.(\d+)\.(\d+)", out)
+    m = re.search(r"^v?(\d+)\.(\d+)\.(\d+)", out, re.M)  # a warning may come first
     return tuple(map(int, m.groups())) if m else None
 
 
@@ -50,6 +51,12 @@ def wanted_events(settings):
     """What to register. When the version is unknown, a newer event stays as it is."""
     version, have = claude_version(), registered(settings)
     return EVENTS + [e for e, since in NEWER_EVENTS.items() if (version >= since if version else e in have)]
+
+
+def unknown_events(settings):
+    """Our registered events that the installed Claude Code is too old to know."""
+    version, have = claude_version(), registered(settings)
+    return [e for e, since in NEWER_EVENTS.items() if version and version < since and e in have]
 
 
 def load(path):

@@ -1,0 +1,25 @@
+{
+ "agent": "claude-code",
+ "version": "2.1.358",
+ "madeUp": true,
+ "about": "Written by hand, not a recording: two subagents that wait at the same time. Nobody has recorded whether Claude Code sends Interrupt or Stop with an agent_id.",
+ "steps": [
+  {"at": 0, "session": "session-1", "now": "idle", "event": {"session_id": "session-1", "cwd": "/work/demo", "hook_event_name": "SessionStart", "source": "startup"}},
+  {"at": 1, "session": "session-1", "now": "working", "event": {"session_id": "session-1", "cwd": "/work/demo", "hook_event_name": "UserPromptSubmit", "prompt": "A typed prompt"}},
+  {"at": 2, "session": "session-1", "now": "working", "event": {"session_id": "session-1", "cwd": "/work/demo", "hook_event_name": "PreToolUse", "agent_id": "agent-1", "agent_type": "general-purpose", "tool_name": "Bash", "tool_input": {"command": "echo one > one.txt"}}},
+  {"at": 3, "session": "session-1", "now": "waiting", "waits": ["echo one > one.txt"], "event": {"session_id": "session-1", "cwd": "/work/demo", "hook_event_name": "PermissionRequest", "agent_id": "agent-1", "agent_type": "general-purpose", "tool_name": "Bash", "tool_input": {"command": "echo one > one.txt"}}},
+  {"at": 4, "session": "session-1", "now": "waiting", "waits": ["echo one > one.txt"], "event": {"session_id": "session-1", "cwd": "/work/demo", "hook_event_name": "PreToolUse", "agent_id": "agent-2", "agent_type": "general-purpose", "tool_name": "Bash", "tool_input": {"command": "echo two > two.txt"}}},
+  {"at": 5, "session": "session-1", "now": "waiting", "waits": ["echo one > one.txt", "echo two > two.txt"], "event": {"session_id": "session-1", "cwd": "/work/demo", "hook_event_name": "PermissionRequest", "agent_id": "agent-2", "agent_type": "general-purpose", "tool_name": "Bash", "tool_input": {"command": "echo two > two.txt"}}},
+  {"at": 6, "session": "session-1", "now": "waiting", "waits": ["echo two > two.txt"], "event": {"session_id": "session-1", "cwd": "/work/demo", "hook_event_name": "Interrupt", "agent_id": "agent-1", "agent_type": "general-purpose", "source": "user", "reason": "permission_denied"}},
+  {"at": 7, "session": "session-1", "now": "waiting", "waits": ["echo two > two.txt"], "event": {"session_id": "session-1", "cwd": "/work/demo", "hook_event_name": "Notification", "notification_type": "permission_prompt", "message": "Claude needs your permission"}},
+  {"at": 8, "session": "session-1", "now": "waiting", "waits": ["echo two > two.txt"], "event": {"session_id": "session-1", "cwd": "/work/demo", "hook_event_name": "Stop", "agent_id": "agent-1", "agent_type": "general-purpose"}},
+  {"at": 9, "session": "session-1", "now": "working", "event": {"session_id": "session-1", "cwd": "/work/demo", "hook_event_name": "PostToolUse", "agent_id": "agent-2", "agent_type": "general-purpose", "tool_name": "Bash", "tool_input": {"command": "echo two > two.txt"}}},
+  {"at": 10, "session": "session-1", "now": "working", "event": {"session_id": "session-1", "cwd": "/work/demo", "hook_event_name": "Stop", "agent_id": "agent-2", "agent_type": "general-purpose"}},
+  {"at": 11, "session": "session-1", "now": "working", "event": {"session_id": "session-1", "cwd": "/work/demo", "hook_event_name": "PreToolUse", "agent_id": "agent-1", "agent_type": "general-purpose", "tool_name": "Bash", "tool_input": {"command": "echo one > one.txt"}}},
+  {"at": 12, "session": "session-1", "now": "waiting", "waits": ["echo one > one.txt"], "event": {"session_id": "session-1", "cwd": "/work/demo", "hook_event_name": "PermissionRequest", "agent_id": "agent-1", "agent_type": "general-purpose", "tool_name": "Bash", "tool_input": {"command": "echo one > one.txt"}}},
+  {"at": 13, "session": "session-1", "now": "working", "event": {"session_id": "session-1", "cwd": "/work/demo", "hook_event_name": "Interrupt", "agent_id": "agent-1", "agent_type": "general-purpose", "source": "user", "reason": "stop"}},
+  {"at": 14, "session": "session-1", "now": "completed", "event": {"session_id": "session-1", "cwd": "/work/demo", "hook_event_name": "Stop"}},
+  {"at": 15, "session": "session-1", "now": "completed", "event": {"session_id": "session-1", "cwd": "/work/demo", "hook_event_name": "Interrupt", "source": "user", "reason": "rewind"}},
+  {"at": 16, "session": "session-1", "now": "ended", "event": {"session_id": "session-1", "cwd": "/work/demo", "hook_event_name": "SessionEnd", "reason": "prompt_input_exit"}}
+ ]
+}

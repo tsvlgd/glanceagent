@@ -349,6 +349,9 @@ export function reduceSession(prev, event) {
     }
 
     case Kind.TURN_INTERRUPTED:
+        // After the end of a turn there is nothing left to interrupt.
+        if (s.state !== State.WORKING && s.state !== State.WAITING)
+            break;
         setState(s, State.IDLE, event.ts);
         s.turnBoundaryTs = event.ts;
         clearTurn(s);
