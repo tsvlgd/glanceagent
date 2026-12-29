@@ -134,4 +134,5 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ga-m-work, .ga-m-attention, .ga-m-ask, .ga-bubble, .ga-card, .ga-toast { animation: none !important; }
+  .ga-tile { transition: none; }
 }
