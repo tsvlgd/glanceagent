@@ -67,13 +67,24 @@ export function clampText(value, max = MAX_TEXT) {
 const PROVIDER_ID = /^[a-z0-9-]{1,32}$/;
 
 // Why a line cannot be read, when the reason is its schema version: which agent
-// sent it, and whether its adapter is newer or older than this code. Else null.
+// sent it, whether its adapter is newer or older than this code, and what it is
+// about if that still looks the same. Its texts are left out: they may mean
+// something else in that version. Else null.
 export function versionMismatch(obj) {
     if (!obj || typeof obj !== 'object' || !Number.isInteger(obj.v) || obj.v === SCHEMA_VERSION)
         return null;
     if (typeof obj.provider !== 'string' || !PROVIDER_ID.test(obj.provider))
         return null;
-    return {provider: obj.provider, newer: obj.v > SCHEMA_VERSION};
+    const id = value => (typeof value === 'string' ? value.slice(0, 128) : '');
+    return {
+        provider: obj.provider,
+        newer: obj.v > SCHEMA_VERSION,
+        kind: KNOWN_KINDS.has(obj.kind) ? obj.kind : '',
+        session: id(obj.session),
+        agent: id(obj.agent),
+        request: id(obj.request),
+        notice: obj.notice === true,
+    };
 }
 
 // Validate and normalize one raw spool line object. Returns null if unusable.

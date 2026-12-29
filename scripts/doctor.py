@@ -45,6 +45,7 @@ ACTIVE, INACTIVE, ERROR, OUT_OF_DATE = 1, 2, 3, 4
 RELOGIN = "Log out and back in."
 DOWNLOAD = "Download the newest GlanceAgent from https://github.com/tsvlgd/glanceagent and run ./glanceagent install in its folder."
 READ_MAX = 512 * 1024  # a report file is cut back at 256 KB
+JSON_MAX = 16 * 1024 * 1024
 REPORT_FILES_MAX = 200
 SHIPPED = os.path.join(HERE, "..", "extension", UUID)  # the copy that comes with this file
 
@@ -84,10 +85,46 @@ def ago(seconds):
     return f"{seconds} second{'' if seconds == 1 else 's'} ago"
 
 
+def read_regular(path, limit, end=False):
+    """Up to limit bytes from the start or end of a regular file. OSError for anything else in its place.
+
+    Opening a pipe or reading a device could block or never end. A link is
+    followed, but not among the reports (end).
+    """
+    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | (os.O_NOFOLLOW if end else 0))
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            raise OSError(f"not a regular file: {path}")
+        with open(fd, "rb", closefd=False) as fh:
+            fh.seek(max(0, st.st_size - limit) if end else 0)
+            return fh.read(limit)
+    finally:
+        os.close(fd)
+
+
 def read_json(path):
-    with open(path, encoding="utf-8") as fh:
-        text = fh.read()
-    return json.loads(text) if text.strip() else {}
+    """ValueError when the file does not hold JSON, or far more than belongs in it."""
+    data = read_regular(path, JSON_MAX + 1)
+    if len(data) > JSON_MAX:
+        raise ValueError("too large")
+    try:
+        return json.loads(data.decode("utf-8")) if data.strip() else {}
+    except RecursionError:
+        raise ValueError("nested too deeply") from None
+
+
+def read_metadata(folder):
+    """An extension's metadata.json, with only values that are fit to be used and shown."""
+    try:
+        data = read_json(os.path.join(folder, "metadata.json"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict) or not data:
+        return {}
+    versions = data.get("shell-version")
+    versions = [v for v in versions if isinstance(v, str) and re.fullmatch(r"[0-9]{1,3}(\.[0-9a-z]{1,8})?", v)] if isinstance(versions, list) else []
+    return {**data, "version-name": safe_version(data.get("version-name")), "shell-version": versions}
 
 
 def gsetting(key):
@@ -267,8 +304,7 @@ def hook_report(command):
             return None
         for name in os.listdir(tmp):
             if name.endswith(".jsonl"):
-                rows = session_starts(os.path.join(tmp, name))
-                return rows[-1] if rows else {}
+                return last_start(os.path.join(tmp, name)) or {}
     return None
 
 
@@ -357,40 +393,29 @@ def agent_version(name):
 
 
 def read_some(path, end=False):
-    """Up to READ_MAX bytes from the start or end of a regular file, or b"" when there is nothing to read.
-
-    A link, pipe or device in its place is not opened for reading: it could block or never end.
-    """
+    """Up to READ_MAX bytes from the start or end of a regular file, or b"" when it cannot be read."""
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | (os.O_NOFOLLOW if end else 0))
+        return read_regular(path, READ_MAX, end)
     except OSError:
         return b""
-    try:
-        st = os.fstat(fd)
-        if not stat.S_ISREG(st.st_mode):
-            return b""
-        with open(fd, "rb", closefd=False) as fh:
-            fh.seek(max(0, st.st_size - READ_MAX) if end else 0)
-            return fh.read(READ_MAX)
-    except OSError:
-        return b""
-    finally:
-        os.close(fd)
 
 
-def session_starts(path):
-    """The session_start reports in a file, oldest first. Only for version numbers: never show their text."""
-    rows = []
-    for line in read_some(path, end=True).splitlines():
-        if b'"session_start"' not in line:
-            continue
+def last_start(path):
+    """The newest session_start report in a file, or None. Only for version numbers: never show its text."""
+    data = read_some(path, end=True)
+    at = len(data)
+    for _ in range(20):  # the adapters write this only as a kind; do not let another file take long
+        at = data.rfind(b'"session_start"', 0, at)
+        if at < 0:
+            break
+        line_end = data.find(b"\n", at)
         try:
-            row = json.loads(line)
+            row = json.loads(data[data.rfind(b"\n", 0, at) + 1:line_end if line_end >= 0 else None])
         except (ValueError, RecursionError):
             continue
         if isinstance(row, dict) and row.get("kind") == "session_start":
-            rows.append(row)
-    return rows
+            return row
+    return None
 
 
 def safe_version(value):
@@ -436,14 +461,14 @@ def running_plugins():
     # A file older than every running process cannot be theirs.
     recent = sorted((f for f in files if f[0] >= min(started.values()) - 1), reverse=True)
     for _, path in recent[:REPORT_FILES_MAX]:
-        for row in session_starts(path):
-            pid, ts = row.get("pid"), row.get("ts")
-            if type(pid) is not int or type(ts) not in (int, float):
-                continue
-            pid = str(pid)
-            # Before the process started, its number belonged to another one.
-            if pid in started and ts >= started[pid] - 1 and ts > newest.get(pid, (0,))[0]:
-                newest[pid] = ts, part_of(row)
+        row = last_start(path) or {}
+        pid, ts = row.get("pid"), row.get("ts")
+        if type(pid) is not int or type(ts) not in (int, float):
+            continue
+        pid = str(pid)
+        # Before the process started, its number belonged to another one.
+        if pid in started and ts >= started[pid] - 1 and ts > newest.get(pid, (0,))[0]:
+            newest[pid] = ts, part_of(row)
     return [part for _, part in newest.values()]
 
 
@@ -612,16 +637,9 @@ def diagnose():
     report = Report()
     answer = ask_gnome()
     ext_dir, in_place = find_extension(answer)
-    installed, shipped = {}, {}
-    for base, found in ((ext_dir, installed), (SHIPPED, shipped)):
-        try:
-            found.update(read_json(os.path.join(base, "metadata.json")) if base else {})
-        except (OSError, ValueError, TypeError, RecursionError):
-            pass
-        if found:
-            found["version-name"] = safe_version(found.get("version-name"))
+    installed, shipped = read_metadata(ext_dir) if ext_dir else {}, read_metadata(SHIPPED)
     check_desktop(report)
-    check_gnome(report, (installed or shipped).get("shell-version", []))
+    check_gnome(report, installed.get("shell-version") or shipped.get("shell-version"))
     if installed_under_old_name():
         # The parts look for each other under the new name: one cause, one line.
         report.add("earlier-name", "broken", f"GlanceAgent is installed under its earlier name, {OLD_NAME}, or was only partly moved from it.",

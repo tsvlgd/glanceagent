@@ -7,7 +7,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 import {SessionStore} from './lib/core/store.js';
-import {State} from './lib/core/model.js';
+import {Kind, State} from './lib/core/model.js';
 import {NotifyKind} from './lib/core/policy.js';
 import {SpoolWatcher, defaultSpoolDir} from './lib/spool.js';
 import {processIdentity, listProcesses} from './lib/procs.js';
@@ -22,6 +22,7 @@ import {remedy} from './lib/core/selfcheck.js';
 import {nextReminder, REMIND_SECONDS} from './lib/core/attention.js';
 import {DesktopState} from './lib/desktopstate.js';
 import {release} from './lib/core/roaming.js';
+import {UnreadableQuestions} from './lib/core/unreadable.js';
 import {PanelIndicators} from './lib/ui/panel.js';
 
 const LIVENESS_SECONDS = 4;
@@ -38,6 +39,9 @@ const ATTENTION_STATES = new Set([State.WAITING, State.COMPLETED, State.ERROR]);
 // Has the user been shown that reports cannot be read? GNOME loads this file once
 // per login, so this survives the lock screen, which disables the extension.
 let toldMismatch = false;
+// Agents with such a report that asks a question, and what the last one said of
+// the versions. Shown again after the lock screen while the question is open.
+const askedUnread = new Map();
 
 // A state the user should look at, newly reached (or a different question).
 function enteredAttention(prev, s) {
@@ -49,6 +53,7 @@ export default class AiActivityMonitorExtension extends Extension {
     enable() {
         this._settings = this.getSettings();
         this._store = new SessionStore({policy: this._policy(), holdSeconds: this._settings.get_int('completed-hold-seconds')});
+        this._unreadable = new UnreadableQuestions();
         this._files = new Map(); // session key -> spool path
         this._lastTs = new Map(); // spool path -> newest event timestamp seen
         this._identities = new Map(); // session key -> process identity
@@ -166,7 +171,7 @@ export default class AiActivityMonitorExtension extends Extension {
         this._indicators.destroy();
         this._notifier.destroy();
         this._spool = this._preview = this._indicators = this._notifier = null;
-        this._store = this._settings = null;
+        this._store = this._settings = this._unreadable = null;
         this._files.clear();
         this._lastTs.clear();
         this._identities.clear();
@@ -307,14 +312,9 @@ export default class AiActivityMonitorExtension extends Extension {
             }
             const result = this._store.ingestLine(line, {replaying: silent, now});
             if (!result) {
-                // Old lines say nothing about what is installed now.
                 const {mismatch} = this._store;
-                if (mismatch && !silent && !toldMismatch && Object.hasOwn(PROVIDERS, mismatch.provider)) {
-                    toldMismatch = true;
-                    this._notifier.tellMismatch(mismatch, () => {
-                        toldMismatch = false;
-                    });
-                }
+                if (mismatch && Object.hasOwn(PROVIDERS, mismatch.provider))
+                    this._onMismatch(mismatch, silent);
                 // An end event for a session never seen (left over from an
                 // earlier run): nothing to show, so remove the file.
                 if (/"kind":"session_end"/.test(line) && ![...this._files.values()].includes(path))
@@ -347,9 +347,45 @@ export default class AiActivityMonitorExtension extends Extension {
         this._scheduleRender();
     }
 
+    // A report in another schema version. That is said once per login, but a
+    // question gets through every time, like one that can be read.
+    _onMismatch(mismatch, silent) {
+        const asks = this._unreadable.see(mismatch);
+        // Old lines say nothing about what is installed now.
+        if (silent)
+            return;
+        const {provider, newer} = mismatch;
+        if (!this._unreadable.waiting(provider)) {
+            askedUnread.delete(provider);
+            this._notifier.withdrawMismatch(provider);
+        }
+        if (asks && this._store.policy.notifyApproval) {
+            askedUnread.set(provider, newer);
+            this._tellMismatch(provider, newer);
+        } else if (!toldMismatch) {
+            this._tellMismatch(provider, newer);
+        }
+    }
+
+    _tellMismatch(provider, newer) {
+        const waiting = this._store.policy.notifyApproval ? this._unreadable.waiting(provider) : null;
+        const kind = {[Kind.PERMISSION]: NotifyKind.APPROVAL, [Kind.INPUT_NEEDED]: NotifyKind.INPUT}[waiting] ?? null;
+        this._notifier.tellMismatch({provider, newer, kind}, () => {
+            toldMismatch = false;
+        });
+        // After the call: replacing one that nobody saw clears it.
+        toldMismatch = true;
+    }
+
     // Replay is silent, but an approval that is still pending is actionable:
     // after an unlock or a shell restart, post it again.
     _repostPending() {
+        for (const [provider, newer] of askedUnread) {
+            if (this._store.policy.notifyApproval && this._unreadable.waiting(provider))
+                this._tellMismatch(provider, newer);
+            else
+                askedUnread.delete(provider);
+        }
         for (const s of this._store.liveSessions()) {
             if (s.state === State.WAITING && !s.hidden && !this._watching(s)) {
                 this._notifier.notify(s, {kind: s.waitingKind === 'input' ? NotifyKind.INPUT : NotifyKind.APPROVAL, urgent: false});
