@@ -375,6 +375,32 @@ check("K a question: the icon shows the speech bubble", shows("question", "Waiti
 emit(S1, "permission_resolved", request="r5"); wait_state(S1, "working")
 check("K working: no sign", shows(None, "Streaming"), panel(state()))
 
+# T. The sign speaks of one session while another is the main one: the card opens
+# on the session the sign is about, and Dismiss clears that sign.
+def opens_on(session):
+    opened = ctl("click", "claude-code")["result"]
+    time.sleep(0.4)
+    return opened["open"] and opened["selected"] == f"claude-code:{session}"
+
+turn(S2, detail="All pages work")
+check("T one works, one is done: the pill", shows("done", "Completed"), [panel(state()), tile(state())])
+check("T the tile's name is all about the one that is done", "Completed" in tile(state())["name"] and "All pages work" in tile(state())["name"], tile(state()))
+check("T the card opens on the one that is done", opens_on(S2), state()["preview"])
+ctl("action", "Dismiss")
+check("T dismissed: the pill is gone", shows(None, "Streaming"), [panel(state()), tile(state())])
+emit(S1, "permission", detail="Approve: fifth", request="r6", title=T1); wait_state(S1, "waiting")
+check("T an approval: the card opens on it", opens_on(S1), state()["preview"])
+ctl("action", "Dismiss")
+turn(S2, "turn_error")
+check("T approval seen, then an error: the sign is the error", shows("error", "Stopped with an error"), [panel(state()), tile(state())])
+check("T the card opens on the error", opens_on(S2), state()["preview"])
+ctl("click", "claude-code")
+emit(S1, "permission", detail="Approve: sixth", request="r7", title=T1)
+check("T a new approval comes before the error", shows("approval", "Needs your approval") and opens_on(S1), [panel(state()), state()["preview"]])
+ctl("action", "Dismiss")
+emit(S2, "session_end", reason="other")
+emit(S1, "permission_resolved", request="r6"); emit(S1, "permission_resolved", request="r7"); wait_state(S1, "working")
+
 # N. With a second, smaller monitor: a tile saved where no monitor is, or across
 # two of them, is fully visible on one, and its card opens on the same one.
 def inside(r, m):

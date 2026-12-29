@@ -37,11 +37,17 @@ function needOf(s) {
     }
 }
 
-// The mark on one agent's icon (lib/ui/mark.js), from its aggregate, whose
-// sessions come most urgent first. One session that needs the user is enough,
-// also next to busy, idle or seen ones; without any, the state dot shows.
-export function markFor({sessions}) {
-    return sessions.map(needOf).find(Boolean) ?? null;
+// The session that needs the user most, from an aggregate, whose sessions come
+// most urgent first. It can differ from the main one, which may be seen or busy.
+export function markedSession({sessions}) {
+    return sessions.find(needOf) ?? null;
+}
+
+// The mark on one agent's icon (lib/ui/mark.js): the need of that session.
+// Without any, the state dot shows.
+export function markFor(agg) {
+    const s = markedSession(agg);
+    return s && needOf(s);
 }
 
 function dueAt(s, every) {

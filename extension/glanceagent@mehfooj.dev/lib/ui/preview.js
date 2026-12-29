@@ -9,6 +9,7 @@ import Pango from 'gi://Pango';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import {markedSession} from '../core/attention.js';
 import {State, STATE_LABEL, formatAgo, formatDuration} from '../core/model.js';
 import {fitInside, monitorAt} from '../core/screens.js';
 import {providerInfo} from '../providers.js';
@@ -138,7 +139,11 @@ export class PreviewCard {
     open(provider, anchorActor, agg, opts) {
         this.provider = provider;
         this._anchor = anchorActor;
-        if (!this.selectedKey || !agg.sessions.some(s => s.key === this.selectedKey))
+        // The session the mark on the icon is about, so that Dismiss clears it.
+        const marked = markedSession(agg);
+        if (marked)
+            this.selectedKey = marked.key;
+        else if (!agg.sessions.some(s => s.key === this.selectedKey))
             this.selectedKey = agg.primary.key;
         this._open = true;
         this.render(agg, opts);
