@@ -1,9 +1,11 @@
 // Session store: owns all session records and turns raw spool lines into
 // state transitions. Pure (no GObject), so Node tests can drive it.
 
-import {parseEvent, versionMismatch, reduceSession, decaySession, aggregateProvider, sessionKey, Kind, State} from './model.js';
+import {parseEvent, versionMismatch, reduceSession, decaySession, leaveQuiet, isLeftFor, aggregateProvider, sessionKey, Kind, State} from './model.js';
 import {decideNotification, DEFAULT_POLICY} from './policy.js';
 import {isReminderDue} from './attention.js';
+
+const MAX_REPLACED = 10;
 
 export class SessionStore {
     constructor({policy = DEFAULT_POLICY, holdSeconds = 600} = {}) {
@@ -13,6 +15,8 @@ export class SessionStore {
         this.lastNotified = new Map();
         this.rejected = 0;
         this.mismatch = null; // set while the last line had another schema version
+        // Ended by endReplaced, as they were. One that reports after all comes back whole.
+        this.replaced = new Map();
     }
 
     // Apply one raw line (string). Returns {session, prev, notify} or null.
@@ -36,7 +40,10 @@ export class SessionStore {
 
     apply(event, {replaying = false, now = Date.now() / 1000} = {}) {
         const key = sessionKey(event.provider, event.session);
-        const prev = this.sessions.get(key) ?? null;
+        const back = this.replaced.get(key);
+        if (back)
+            this.replaced.delete(key);
+        const prev = leaveQuiet(back ?? this.sessions.get(key) ?? null, event);
         // A session that ended and was pruned only comes back on a real start.
         if (!prev && event.kind === Kind.SESSION_END)
             return null;
@@ -82,6 +89,21 @@ export class SessionStore {
             v: 1, ts: now, provider: prev.provider, session: prev.id, kind: Kind.SESSION_END,
             detail: '', tool: '', cwd: '', title: '', pid: null, reason, term: null,
         }, {now, replaying: true});
+    }
+
+    // End, quietly, the sessions whose process went on to another one, and
+    // return them. Call it after reading a whole file, since on a replay the
+    // files come in any order, and now and then, since silence is part of the proof.
+    // sharesProcess(provider): one server process holds all its sessions.
+    endReplaced(sharesProcess, now = Date.now() / 1000) {
+        const live = this.liveSessions().filter(s => !sharesProcess(s.provider));
+        return live.filter(s => live.some(other => isLeftFor(s, other, now))).map(s => {
+            const {session} = this.end(s.key, 'replaced', {now});
+            this.replaced.set(s.key, s);
+            if (this.replaced.size > MAX_REPLACED)
+                this.replaced.delete(this.replaced.keys().next().value);
+            return session;
+        });
     }
 
     // User dismissed the preview: the result was seen. The session keeps its

@@ -139,7 +139,8 @@ export default class AiActivityMonitorExtension extends Extension {
         this._trackFocus();
 
         this._decayId = GLib.timeout_add_seconds(GLib.PRIORITY_LOW, DECAY_SECONDS, () => {
-            if (this._store.decayAll().length || this._preview.isOpen)
+            const replaced = this._endReplaced();
+            if (this._store.decayAll().length || replaced || this._preview.isOpen)
                 this._scheduleRender();
             return GLib.SOURCE_CONTINUE;
         });
@@ -354,6 +355,7 @@ export default class AiActivityMonitorExtension extends Extension {
             this._lastTs.delete(path);
             this._spool.deleteFile(path);
         }
+        this._endReplaced();
         this._scheduleRender();
     }
 
@@ -385,6 +387,13 @@ export default class AiActivityMonitorExtension extends Extension {
         });
         // After the call: replacing one that nobody saw clears it.
         toldMismatch = true;
+    }
+
+    // True when a session ended because its process went on to another one.
+    _endReplaced() {
+        const ended = this._store.endReplaced(p => Boolean(providerInfo(p).clientComm));
+        ended.forEach(s => this._schedulePrune(s.key, 0));
+        return ended.length > 0;
     }
 
     // Replay is silent, but an approval that is still pending is actionable:

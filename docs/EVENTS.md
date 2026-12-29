@@ -16,8 +16,8 @@ Every adapter appends one JSON object per line to
 | `tool` | string | Tool name when relevant. |
 | `cwd` | string | Session directory. |
 | `title` | string | Optional session title, as the agent shows it in the terminal tab. The Claude hook reads the newest `ai-title` record from the last 64 KiB of the transcript and sends it on `session_start`, `prompt`, `permission`, `input_needed`, `turn_complete` and `turn_error` (main agent only). The extension compares it with the focused tab title to stay quiet while the user watches. |
-| `pid` | int | Agent process (Claude) or server process (OpenCode). Sent on `session_start` and `prompt`. Left out in a container with process numbers of its own. |
-| `reason` | string | For `session_start` (`startup`, `resume`, `clear`) and `session_end`. |
+| `pid` | int | Agent process (Claude) or server process (OpenCode). Sent on `session_start` and `prompt`. Left out in a container with process numbers of its own. It stands for one session at a time, unless the agent has `clientComm` in `lib/providers.js`. |
+| `reason` | string | For `session_start` (`startup`, `resume`, `clear`) and `session_end`. `resume` and `clear` say that the process turned to this session, so another one in the same `pid` ends once it is silent. If that `pid` was only a guess, a quiet session can leave the card this way until its next event. |
 | `agent` | string | Which agent inside the session: a Claude `agent_id` or an OpenCode child session id, at most 64 characters. Pending approvals are tracked per agent. Empty means the main agent. |
 | `request` | string | Optional, at most 64 characters: the tool call or prompt an event is about. OpenCode sends it, Claude Code does not. An event with a `request` settles only that prompt, so one answer cannot clear another one that still waits. Without it, any later event of the same agent settles all of its prompts. |
 | `notice` | bool | Optional. The event only reminds of something that waits, with a vaguer text. It is used when nothing else waits and never replaces the text of a question or approval. |

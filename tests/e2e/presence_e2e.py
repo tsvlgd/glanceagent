@@ -166,10 +166,11 @@ set_title("org.test.Terminal", "Terminal")
 # title, confirmed by the shell, proves it is there.
 focus("notes.txt")
 focus("Terminal")
-# Both sessions run in the same terminal process, like two gnome-terminal tabs.
+# Each session has its own agent in the same terminal process, like two gnome-terminal tabs.
+second_child = int(open(os.path.join(STATE, "org.test.Terminal.pid2")).read())
 RUN = str(int(time.time()))
 S1, S2 = f"s1-{RUN}", f"s2-{RUN}"
-PID = {S1: term_child, S2: term_child}
+PID = {S1: term_child, S2: second_child}
 TITLE = {S1: T1, S2: T2}
 for s in (S1, S2):
     emit(s, "session_start", pid=PID[s], title=TITLE[s])
@@ -481,6 +482,25 @@ for _ in range(12):
 check("O and both still move", all(len({round(o[n], 1) for o in seen}) > 2 for n in (0, 1)), seen)
 ctl("set", "show-on", "'desktop'")
 
+# S. The process of a session turned to another one more than a minute ago: the
+# one it left goes, without a word. One that asks stays, whatever the process.
+LEFT, ASKS, NEXT = f"left-{RUN}", f"asks-{RUN}", f"next-{RUN}"
+focus("notes.txt")
+ctl("tray-clear"); time.sleep(0.2)
+ago = time.time() - 120
+emit(LEFT, "prompt", ts=ago, detail="x", pid=PID[S2])
+emit(ASKS, "prompt", ts=ago, detail="x", pid=PID[S2])
+emit(ASKS, "permission", ts=ago + 1, detail="Approve: still open", agent="sub1", request="o1")
+wait_state(LEFT, "working"); wait_state(ASKS, "waiting")
+emit(NEXT, "session_start", ts=ago + 10, reason="resume", pid=PID[S2]); emit(NEXT, "prompt", detail="x", pid=PID[S2])
+check("S a session its process has left goes", wait_for(lambda st: session_state(st, LEFT) is None and session_state(st, NEXT) == "working"), state()["groups"])
+time.sleep(1)
+st = state()
+check("S one that asks stays, with its notification", session_state(st, ASKS) == "waiting" and notes(st) == 1, (st["groups"], st["notifications"]))
+check("S the file of the first is gone", not os.path.exists(os.path.join(SPOOL, f"claude-code--{LEFT}.jsonl")), os.listdir(SPOOL))
+for sid in (ASKS, NEXT):
+    emit(sid, "session_end", reason="other")
+
 # P. Should an animation break all the same, the bar repairs itself once and
 # drops the icons the second time. The animation keeps running, as a real one
 # would. Last: the icons stay out until the next login.
@@ -523,7 +543,7 @@ for sid in (S1, S2):
 for app in ("org.test.Terminal", "org.test.Editor"):
     child = int(open(os.path.join(STATE, f"{app}.pid")).read())
     parent = int(open(f"/proc/{child}/stat").read().rsplit(")", 1)[1].split()[1])
-    for pid in (child, parent):
+    for pid in (child, int(open(os.path.join(STATE, f"{app}.pid2")).read()), parent):
         try: os.kill(pid, 15)
         except OSError: pass
 print(f"\n{'ALL PASS' if not failures else 'FAILED: ' + ', '.join(failures)}")

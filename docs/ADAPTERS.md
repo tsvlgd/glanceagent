@@ -28,6 +28,9 @@ every adapter keeps. The events are listed in [EVENTS.md](EVENTS.md).
    event. `scripts/build_release.py` replaces it; add your file to `ADAPTERS` there.
    What may change without a new schema version is in
    [EVENTS.md](EVENTS.md#versions).
+8. **Name the right process.** `pid` is the process that runs this session, and no
+   other at the same time. If one server runs them all, set `clientComm` in
+   `lib/providers.js`. If you are not sure, leave `pid` out.
 
 ## Add one
 
