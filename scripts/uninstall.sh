@@ -31,6 +31,21 @@ LEFT=()
 run() { if [ -n "$DRY" ]; then echo "[dry run] $*"; else "$@"; fi; }
 attempt() { local what="$1"; shift; run "$@" || LEFT+=("$what"); }
 
+remove_data() {  # remove_data <folder>: our files, and the folder when nothing else is in it
+  local path others=""
+  shopt -s dotglob nullglob
+  for path in "$1"/*; do
+    case "${path##*/}" in
+      app|.app.new|.app.new.old|claude-settings|glanceagent_hook.py|aimon_hook.py|.aimon_hook.py.new) attempt "$path" rm -rf "$path" ;;
+      *) others=1 ;;
+    esac
+  done
+  shopt -u dotglob nullglob
+  if [ -n "$others" ]; then echo "Kept $1: it holds files that are not ours."
+  elif [ -L "$1" ]; then attempt "$1" rm -f "$1"
+  else attempt "$1" rmdir "$1"; fi
+}
+
 drop_from_list() {  # drop_from_list <settings key> <uuid>
   local current next
   current="$(gsettings get org.gnome.shell "$1" 2>/dev/null)" || return 0  # no GNOME here anymore
@@ -99,7 +114,7 @@ else
   fi
   for dir in "${DATA_DIRS[@]}"; do
     if [ -L "$COMMAND" ] && [[ "$(readlink "$COMMAND")" == "$dir/"* ]]; then attempt "$COMMAND" rm -f "$COMMAND"; fi
-    if [ -d "$dir" ]; then attempt "$dir" rm -rf "$dir"; fi
+    if [ -d "$dir" ]; then remove_data "$dir"; fi
   done
 fi
 

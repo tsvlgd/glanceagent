@@ -67,8 +67,14 @@ def load(path):
     return json.loads(text) if text.strip() else {}
 
 
+def names_file(command, *files):
+    """Does the command name one of these files? my_glanceagent_hook.py.sh is another file."""
+    return re.search(rf"""(?:^|[\s/'"=])(?:{'|'.join(map(re.escape, files))})(?=$|[\s'";|&)<>])""", command) is not None
+
+
 def is_ours(hook):
-    return isinstance(hook, dict) and any(name in str(hook.get("command", "")) for name in (HOOK, OLD_HOOK))
+    """The user may have changed our command, for example to name another python3, so the file decides."""
+    return isinstance(hook, dict) and names_file(str(hook.get("command", "")), HOOK, OLD_HOOK)
 
 
 def problem(settings):
@@ -110,7 +116,7 @@ def outdated(path):
     try:
         settings = json.loads(text)
         if not problem(settings):
-            return any(OLD_HOOK in c for commands in registered(settings).values() for c in commands)
+            return any(names_file(c, OLD_HOOK) for commands in registered(settings).values() for c in commands)
     except ValueError:
         pass
     return OLD_HOOK in text

@@ -140,6 +140,19 @@ class InstallerTests(unittest.TestCase):
                 self.assertIn({"matcher": "*", "hooks": [guard]}, groups)
                 self.run_cli("uninstall", self.path)
 
+    def test_a_users_hook_with_a_similar_name_is_not_ours(self):
+        theirs = ["~/bin/my_glanceagent_hook.py.sh", "python3 /x/my_aimon_hook.py", "sh '/x/glanceagent_hook.py.sh'"]
+        with open(self.path, "w") as fh:
+            json.dump({"hooks": {"Stop": [{"hooks": [{"type": "command", "command": c} for c in theirs]}]}}, fh)
+        self.assertFalse(ch.outdated(self.path))
+        self.run_cli("install", self.path, "/x/glanceagent_hook.py")
+        self.run_cli("uninstall", self.path)
+        groups = json.load(open(self.path))["hooks"]["Stop"]
+        self.assertEqual([h["command"] for g in groups for h in g["hooks"]], theirs)
+        # One of ours that the user changed goes: without its file it could refuse every prompt.
+        for command in ("/usr/bin/python3 ~/.local/share/glanceagent/glanceagent_hook.py", 'python3 "/x/aimon_hook.py"; true'):
+            self.assertTrue(ch.is_ours({"command": command}), command)
+
     def test_unusual_settings_get_one_plain_sentence(self):
         for text in ('{"a": 1} // note', "[]", '{"hooks": []}', '{"hooks": {"Stop": null}}', '{"hooks": {"Stop": [{"hooks": null}]}}'):
             for action in ("check", "install", "uninstall"):
