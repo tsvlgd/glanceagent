@@ -28,6 +28,7 @@ class DoctorTests(unittest.TestCase):
 
     def doctor(self):
         r = self.pc.run("doctor", "--json")
+        self.assertNotIn("Traceback", r.stderr)
         data = json.loads(r.stdout)
         self.assertEqual(r.returncode, 0 if data["ok"] else 1)
         self.assertEqual(r.stderr, "")
@@ -53,6 +54,20 @@ class DoctorTests(unittest.TestCase):
             r = self.pc.run("doctor", *args)
             self.assertNotIn("secret prompt", r.stdout + r.stderr)
             self.assertNotIn(self.pc.home, r.stdout)  # no user name either
+
+    def test_never_shows_what_the_user_typed_in_opencode(self):
+        self.opencode()
+        self.plugin_is("0.2.0")
+        self.pc.process(300, "opencode", age=60)
+        now = time.time()
+        rows = [{"v": 1, "ts": now, "kind": "session_start", "pid": 300, "adapter": "0.1.0", "title": "secret title", "cwd": "/secret/folder"},
+                {"v": 1, "ts": now, "kind": "prompt", "pid": 300, "detail": "my \"session_start\" secret prompt"}]
+        self.pc.report("opencode", "".join(json.dumps(r) + "\n" for r in rows))
+        for args in ((), ("--json",)):
+            r = self.pc.run("doctor", *args)
+            self.assertIn("another copy of the plugin", r.stdout, "the report was read")
+            self.assertNotIn("secret", r.stdout + r.stderr)
+            self.assertNotIn(self.pc.home, r.stdout + r.stderr)
 
     def test_leaves_nothing_behind(self):
         before = self.pc.files()
@@ -307,6 +322,7 @@ class DoctorTests(unittest.TestCase):
                 ("0.10.0", "0.9.0", "The Claude Code hook (0.9.0) is older than the extension (0.10.0)."),
                 ("0.2.0 beta.2", "0.2.0", "The extension (0.2.0 beta.2) is older than the Claude Code hook (0.2.0)."),
                 ("0.2.0 beta.10", "0.2.0 beta.9", "The Claude Code hook (0.2.0 beta.9) is older than the extension (0.2.0 beta.10)."),
+                ("0.2.0 rc10", "0.2.0 rc2", "The Claude Code hook (0.2.0 rc2) is older than the extension (0.2.0 rc10)."),
                 ("0.1.0 dev.aaaaaa", "0.2.0", "The extension (0.1.0 dev.aaaaaa) and the Claude Code hook (0.2.0) come from different builds.")):
             with self.subTest(text):
                 self.setUp()
@@ -352,6 +368,84 @@ class DoctorTests(unittest.TestCase):
         self.tools_are("0.3.0", schema=2)
         self.assertIn("glanceagent install", self.installed_doctor()[0]["versions"]["fix"])
         self.assertNotIn("Download", self.installed_doctor()[0]["versions"]["fix"])
+
+    def test_the_installer_is_not_suggested_when_it_has_an_older_extension(self):
+        for extension in ("0.4.0", "0.4.0 dev.aaaaaa"):
+            for schema in (1, 2):
+                with self.subTest((extension, schema)):
+                    self.setUp()
+                    self.extension_is(extension, schema)
+                    self.hook_is("0.2.0")
+                    self.tools_are("0.3.0", schema)
+                    self.assertIn("Download the newest", self.installed_doctor()[0]["versions"]["fix"])
+
+    def test_three_different_builds_are_a_list(self):
+        self.opencode()
+        self.extension_is("0.1.0 dev.aaaaaa")
+        self.hook_is("0.1.0 dev.bbbbbb")
+        self.plugin_is("0.1.0 dev.cccccc")
+        self.assertEqual(self.doctor()[0]["versions"]["text"], "The extension (0.1.0 dev.aaaaaa), the Claude Code hook (0.1.0 dev.bbbbbb) "
+                         "and the OpenCode plugin (0.1.0 dev.cccccc) come from different builds.")
+
+    def test_a_version_that_is_not_text(self):
+        path = os.path.join(self.pc.extension, "metadata.json")
+        with open(path) as fh:
+            meta = json.load(fh)
+        self.hook_is("0.2.0")
+        for value in (3, ["0.2.0"], {"a": 1}, True):
+            with self.subTest(value):
+                self.pc.write_json(path, {**meta, "version-name": value})
+                self.assertNotIn("versions", self.doctor()[0])
+
+    def test_shows_only_versions_that_look_like_one(self):
+        path = os.path.join(self.pc.extension, "metadata.json")
+        with open(path) as fh:
+            meta = json.load(fh)
+        for bad in ("9" * 20000, "0.2.0\x1b[31m", "0.2.0\nBROKEN   forged"):
+            with self.subTest(bad[:20]):
+                self.setUp()
+                self.opencode()
+                self.extension_is("0.3.0")
+                self.replace(self.pc.hook, 'VERSION = "source"', f"VERSION = {bad!r}")
+                self.replace(self.pc.in_home(".config/opencode/plugins/glanceagent.js"), "const VERSION = 'source'", f"const VERSION = '{bad}'")
+                in_adapters = self.pc.run("doctor").stdout
+                self.setUp()
+                self.hook_is("0.3.0")
+                self.pc.write_json(path, {**meta, "version-name": bad})
+                for out in (in_adapters, self.pc.run("doctor").stdout):
+                    self.assertLess(len(out), 3000)
+                    self.assertNotIn("\x1b", out)
+                    self.assertNotIn("forged", out)
+
+    def test_odd_files_among_the_reports(self):
+        self.opencode()
+        self.plugin_is("0.2.0")
+        first = json.dumps({"v": 1, "ts": time.time(), "kind": "session_start", "pid": 300, "adapter": "0.1.0"}) + "\n"
+        self.pc.report("opencode", '{"kind":"session_start","x":' + "[" * 100000 + "\n" + first)
+        os.mkfifo(os.path.join(self.pc.spool, "opencode--pipe.jsonl"))
+        os.symlink("/dev/zero", os.path.join(self.pc.spool, "opencode--zero.jsonl"))
+        with open(os.path.join(self.pc.spool, "opencode--big.jsonl"), "w") as fh:
+            fh.truncate(2 * 1024 ** 3)  # takes no space, but reading it all would
+        limit = f"ulimit -v {1024 * 1024}; exec timeout 20 {self.pc.in_home('.local/bin/glanceagent')} doctor --json"
+
+        def doctor():
+            r = subprocess.run(["bash", "-c", limit], env=self.pc.env, capture_output=True, text=True)
+            self.assertEqual(r.stderr, "")
+            return {c["id"] for c in json.loads(r.stdout)["checks"]}
+
+        self.assertNotIn("opencode-running", doctor(), "no OpenCode runs")
+        self.pc.process(300, "opencode", age=60)
+        self.assertIn("opencode-running", doctor(), "the good report is still found")
+
+    def test_an_old_plugin_in_one_of_two_servers(self):
+        self.opencode()
+        self.plugin_is("0.2.0")
+        rows = []
+        for pid, version, ts in ((300, "0.1.0", time.time() - 30), (301, "0.2.0", time.time())):
+            self.pc.process(pid, "opencode", age=60)
+            rows.append(json.dumps({"v": 1, "ts": ts, "kind": "session_start", "pid": pid, "adapter": version}) + "\n")
+        self.pc.report("opencode", "".join(rows))
+        self.assertEqual(self.doctor()[0]["opencode-running"]["status"], "update")
 
     def test_opencode_still_runs_the_plugin_from_before_an_update(self):
         self.opencode()

@@ -11,7 +11,7 @@ import {State} from './lib/core/model.js';
 import {NotifyKind} from './lib/core/policy.js';
 import {SpoolWatcher, defaultSpoolDir} from './lib/spool.js';
 import {processIdentity, listProcesses} from './lib/procs.js';
-import {providerInfo} from './lib/providers.js';
+import {PROVIDERS, providerInfo} from './lib/providers.js';
 import {Notifier} from './lib/notifier.js';
 import {EdgeIndicators} from './lib/ui/indicators.js';
 import {PreviewCard} from './lib/ui/preview.js';
@@ -35,8 +35,8 @@ let barFailures = 0;
 
 const ATTENTION_STATES = new Set([State.WAITING, State.COMPLETED, State.ERROR]);
 
-// GNOME loads this file once per login, so this also survives the lock screen,
-// which disables and enables the extension.
+// Has the user been shown that reports cannot be read? GNOME loads this file once
+// per login, so this survives the lock screen, which disables the extension.
 let toldMismatch = false;
 
 // A state the user should look at, newly reached (or a different question).
@@ -308,9 +308,12 @@ export default class AiActivityMonitorExtension extends Extension {
             const result = this._store.ingestLine(line, {replaying: silent, now});
             if (!result) {
                 // Old lines say nothing about what is installed now.
-                if (this._store.mismatch && !silent && !toldMismatch) {
+                const {mismatch} = this._store;
+                if (mismatch && !silent && !toldMismatch && Object.hasOwn(PROVIDERS, mismatch.provider)) {
                     toldMismatch = true;
-                    this._notifier.tellMismatch(this._store.mismatch);
+                    this._notifier.tellMismatch(mismatch, () => {
+                        toldMismatch = false;
+                    });
                 }
                 // An end event for a session never seen (left over from an
                 // earlier run): nothing to show, so remove the file.

@@ -43,8 +43,9 @@ when they do not.
 | The extension | Ignores fields it does not know and drops lines of a kind it does not know. Everything else works. | Drops every line of that adapter. |
 | The adapter | Missing optional fields count as empty. Everything works. | Drops every line of that adapter. |
 
-When a new line is dropped because of its `v`, the extension shows one ordinary
-notification per login that says which side is older and what to do. Lines from
+When a new line of a supported agent is dropped because of its `v`, the extension
+shows an ordinary notification that says which side is older and what to do. Once
+it was on the screen it does not come back until the next login. Lines from
 before the extension started do not count: they say nothing about what is
 installed now. `glanceagent doctor` compares the installed parts and names the
 older one.
