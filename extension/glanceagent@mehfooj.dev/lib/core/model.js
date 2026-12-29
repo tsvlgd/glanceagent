@@ -155,6 +155,8 @@ export function newSession(event) {
         projectDir: '',
         title: '',
         pid: null,
+        switched: null, // {pid, ts}: when that process last turned to this session
+        quiet: null, // {since, detail} from before decay took it for idle
         term: null,
         detail: '',
         waitingKind: null,
@@ -264,6 +266,8 @@ export function reduceSession(prev, event) {
         s.title = event.title;
     if (event.pid)
         s.pid = event.pid;
+    if (event.pid && event.kind === Kind.SESSION_START && ['clear', 'resume'].includes(event.reason) && event.ts >= (s.switched?.ts ?? 0))
+        s.switched = {pid: event.pid, ts: event.ts};
     if (event.term)
         s.term = event.term;
 
@@ -274,10 +278,14 @@ export function reduceSession(prev, event) {
             s.unexpectedEnd = false;
             s.endReason = '';
         }
-        if (event.reason === 'clear') {
+        // Neither goes on with the old turn, but a question stays open on resume.
+        if (event.reason === 'clear' ||
+            (event.reason === 'resume' && s.state !== State.WAITING && Object.keys(s.pending).length === 0)) {
             setState(s, State.IDLE, event.ts);
-            s.recent = [];
+            s.turnStartedAt = null;
         }
+        if (event.reason === 'clear')
+            s.recent = [];
         s.activeTools = 0;
         s.detail = s.state === State.IDLE ? 'Ready' : s.detail;
         break;
@@ -441,12 +449,39 @@ export function decaySession(s, now, holdSeconds) {
     }
     const staleAfter = s.activeTools > 0 ? STALE_TOOL_SECONDS : STALE_WORKING_SECONDS;
     if (s.state === State.WORKING && now - s.updatedAt >= staleAfter) {
-        const next = {...s, pending: {}, activeTools: 0, waitingKind: null, turnStartedAt: null};
+        const next = {...s, quiet: {since: s.since, detail: s.detail}};
         setState(next, State.IDLE, now);
         next.detail = 'No activity reported';
         return next;
     }
     return s;
+}
+
+// The next event of a session that decay took for idle. The end of a tool that
+// was running proves that it worked all along, so its result is still news.
+// Anything else says nothing about the old turn: that one is over.
+export function leaveQuiet(s, event) {
+    if (!s?.quiet)
+        return s;
+    if ((event.kind === Kind.TOOL_END || event.kind === Kind.TOOL_ERROR) && s.activeTools > 0)
+        return {...s, state: State.WORKING, since: s.quiet.since, detail: s.quiet.detail, quiet: null};
+    return {...s, pending: {}, activeTools: 0, waitingKind: null, turnStartedAt: null, quiet: null};
+}
+
+// Whether the process of session s went on to session other. A shared process
+// number alone proves nothing: two agents can report the same one. So other must
+// have been opened there with clear or resume, and s must have been silent since.
+// A session that asks something is never given up.
+export const SWITCH_SILENCE_SECONDS = 60;
+const LATE_SECONDS = 5; // the last hooks of s can finish after the switch
+
+export function isLeftFor(s, other, now) {
+    const at = other.switched;
+    const cameBack = at && s.switched?.pid === at.pid && s.switched.ts >= at.ts;
+    return Boolean(at) && !cameBack && s !== other && s.provider === other.provider && s.pid === at.pid &&
+        s.state !== State.WAITING && Object.keys(s.pending).length === 0 &&
+        !(s.state === State.WORKING && s.activeTools > 0) &&
+        s.updatedAt <= at.ts + LATE_SECONDS && now - Math.max(s.updatedAt, at.ts) >= SWITCH_SILENCE_SECONDS;
 }
 
 export function aggregateProvider(sessions) {

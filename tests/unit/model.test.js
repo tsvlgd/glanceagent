@@ -348,3 +348,232 @@ test('a newer adapter with the same schema version still works', () => {
     run(st, [ev('session_start', {adapter: '9.0.0', brand_new: {x: 1}}), ev('brand_new_kind'), ev('prompt')]);
     assert.equal(st.get('claude-code:s1').state, State.WORKING);
 });
+
+// Sessions of one agent on a clock. send(session, kind, second, fields) defaults to process 50.
+function timeline(st = new SessionStore()) {
+    const T0 = 1_000_000;
+    return {
+        st,
+        send: (session, kind, at, extra = {}) => st.ingestLine(JSON.stringify({v: 1, ts: T0 + at, provider: 'claude-code', session, kind, cwd: '/w', pid: 50, ...extra}), {now: T0 + at}),
+        decay: at => st.decayAll(T0 + at),
+        get: (id, provider = 'claude-code') => st.get(`${provider}:${id}`),
+        // Sessions left open when looked at in that second.
+        open: (at, shares = () => false) => {
+            for (const s of st.endReplaced(shares, T0 + at))
+                assert.ok(s.state === State.ENDED && !s.unexpectedEnd);
+            return st.liveSessions().map(s => s.id).sort();
+        },
+    };
+}
+const resume = {reason: 'resume'};
+
+test('a session left for another one in its process ends after a minute of silence', () => {
+    for (const reason of ['resume', 'clear']) {
+        const t = timeline();
+        t.send('old', 'prompt', 0);
+        t.send('next', 'session_start', 10, {reason});
+        t.send('old', 'activity', 11); // its last hook was slow
+        assert.deepEqual(t.open(69), ['next', 'old']);
+        assert.deepEqual(t.open(71), ['next']);
+    }
+    const t = timeline();
+    t.send('next', 'session_start', 10, resume);
+    t.send('old', 'prompt', 0);
+    assert.deepEqual(t.open(71), ['next'], 'the files are read in any order after a restart');
+});
+
+test('a session that was silent long before the switch still gets its minute', () => {
+    const t = timeline();
+    t.send('a', 'prompt', 0);
+    t.send('b', 'session_start', 1000, resume);
+    assert.deepEqual(t.open(1059), ['a', 'b']);
+    assert.deepEqual(t.open(1060), ['b']);
+});
+
+test('sessions without a process number never end each other', () => {
+    const t = timeline();
+    t.send('a', 'prompt', 0, {pid: undefined});
+    t.send('b', 'session_start', 10, {pid: undefined, ...resume});
+    assert.deepEqual(t.open(9999), ['a', 'b']);
+});
+
+test('a session that asks is never ended for another one', () => {
+    const t = timeline();
+    t.send('main', 'prompt', 0);
+    t.send('main', 'permission', 1, {agent: 'sub1', request: 'r1'});
+    t.send('other', 'session_start', 10, resume);
+    assert.deepEqual(t.open(9999), ['main', 'other']);
+    assert.equal(t.get('main').state, State.WAITING);
+    // Also when only one of the two, the state or the open requests, says so.
+    const s = t.get('main');
+    for (const part of [{state: State.IDLE}, {pending: {}}]) {
+        t.st.sessions.set(s.key, {...s, ...part});
+        assert.deepEqual(t.open(9999), ['main', 'other']);
+    }
+});
+
+test('the same process number alone ends nothing', () => {
+    const cases = {
+        'a new agent, for example started by the first one': ['session_start', {reason: 'startup'}],
+        'only a prompt': ['prompt', {}],
+        'another process': ['session_start', {reason: 'resume', pid: 51}],
+        'process unknown': ['session_start', {reason: 'resume', pid: undefined}],
+        'another agent': ['session_start', {reason: 'resume', provider: 'lab'}],
+    };
+    for (const [name, [kind, extra]] of Object.entries(cases)) {
+        const t = timeline();
+        t.send('a', 'prompt', 0);
+        t.send('b', kind, 10, extra);
+        assert.deepEqual(t.open(9999), ['a', 'b'], name);
+    }
+    const server = timeline();
+    server.send('a', 'prompt', 0, {provider: 'opencode'});
+    server.send('b', 'session_start', 10, {provider: 'opencode', ...resume});
+    assert.deepEqual(server.open(9999, p => p === 'opencode'), ['a', 'b'], 'one server for all sessions');
+});
+
+test('signs of life keep a session', () => {
+    const tool = timeline();
+    tool.send('a', 'prompt', 0);
+    tool.send('a', 'tool_start', 1);
+    tool.send('b', 'session_start', 10, resume);
+    assert.deepEqual(tool.open(3000), ['a', 'b'], 'a tool runs, maybe the one that started b');
+
+    // Also what remains of a compacted file: an old number, a recent event.
+    const both = timeline();
+    both.send('a', 'prompt', 0);
+    both.send('b', 'session_start', 10, resume);
+    both.send('a', 'activity', 20, {pid: undefined});
+    assert.deepEqual(both.open(3000), ['a', 'b'], 'it reported after the switch');
+});
+
+test('back and forth between two sessions: the last one opened stays', () => {
+    const t = timeline();
+    t.send('a', 'session_start', 0, resume);
+    t.send('b', 'session_start', 1, resume);
+    t.send('a', 'session_start', 2, resume);
+    t.send('a', 'session_start', 0, resume); // read late
+    assert.deepEqual(t.open(100), ['a']);
+});
+
+test('a subagent shares the session of its agent and never ends it', () => {
+    const t = timeline();
+    ['main', 'sub1', 'sub2'].forEach((agent, i) => t.send('a', 'prompt', i, {agent}));
+    assert.deepEqual(t.open(9999), ['a']);
+});
+
+test('a session ended for another one that reports after all is back as it was', () => {
+    const t = timeline();
+    t.send('a', 'prompt', 0, {title: 'Fix the login'});
+    t.send('b', 'session_start', 10, resume);
+    assert.deepEqual(t.open(100), ['b']);
+    t.st.remove('claude-code:a'); // pruned
+    t.send('a', 'tool_start', 120, {pid: undefined});
+    const a = t.get('a');
+    assert.deepEqual([a.state, a.pid, a.title], [State.WORKING, 50, 'Fix the login']);
+    t.send('a', 'tool_start', 121);
+    assert.equal(t.get('a').activeTools, 2, 'only its first event brings the old record back');
+    assert.deepEqual(t.open(9999), ['a', 'b']);
+    // A line that was only written late does not keep it.
+    t.send('c', 'prompt', 0);
+    assert.deepEqual(t.open(100), ['a', 'b']);
+    t.send('c', 'tool_end', 2, {pid: undefined});
+    assert.deepEqual(t.open(200), ['a', 'b']);
+});
+
+test('only the last few sessions ended for another one are kept', () => {
+    const t = timeline();
+    for (let i = 0; i < 30; i++)
+        t.send(`s${i}`, 'prompt', 0);
+    t.send('next', 'session_start', 10, resume);
+    assert.deepEqual(t.open(100), ['next']);
+    assert.deepEqual([...t.st.replaced.keys()], Array.from({length: 10}, (_, i) => `claude-code:s${i + 20}`), 'the oldest go first');
+});
+
+test('a session opened again does not go on with its old turn', () => {
+    for (const kind of ['prompt', 'tool_start', 'turn_error', 'turn_complete']) {
+        const t = timeline();
+        t.send('a', 'prompt', 0);
+        t.send('a', kind, 1);
+        t.send('a', 'session_start', 100, resume);
+        const a = t.get('a');
+        assert.deepEqual([a.state, a.detail, a.since], [State.IDLE, 'Ready', 1_000_100], kind);
+        assert.ok(a.recent.length > 0, 'what it did is still listed');
+        assert.equal(t.send('a', 'turn_complete', 900).session.lastTurnSeconds, 0, kind);
+    }
+    const start = timeline();
+    start.send('a', 'prompt', 0);
+    start.send('a', 'session_start', 100, {reason: 'compact'});
+    assert.equal(start.get('a').state, State.WORKING, 'any other reason says nothing about the turn');
+});
+
+test('a question stays open when its session is opened again', () => {
+    for (const kind of ['permission', 'input_needed']) {
+        const t = timeline();
+        t.send('a', 'prompt', 0);
+        t.send('a', kind, 1, {agent: 'sub1', detail: 'Approve: x'});
+        t.send('a', 'session_start', 100, resume);
+        const a = t.get('a');
+        assert.deepEqual([a.state, a.detail, Object.keys(a.pending)], [State.WAITING, 'Approve: x', ['sub1']]);
+        // Also when only one of the two, the state or the open requests, says so.
+        for (const part of [{state: State.WORKING}, {pending: {}}]) {
+            const s = {...a, ...part};
+            t.st.sessions.set(a.key, s);
+            t.send('a', 'session_start', 101, resume);
+            assert.equal(t.get('a').state, s.state);
+        }
+    }
+});
+
+const DAY = 86400;
+
+test('a tool that ends after a very long time continues its turn', () => {
+    const t = timeline();
+    t.send('a', 'prompt', 0);
+    t.send('a', 'tool_start', 1, {detail: 'Building'});
+    t.send('a', 'tool_start', 2, {detail: 'Building'});
+    t.decay(3 * 3600);
+    assert.deepEqual([t.get('a').state, t.get('a').detail], [State.IDLE, 'No activity reported']);
+    t.send('a', 'tool_end', 3 * 3600 + 1);
+    const a = t.get('a');
+    assert.deepEqual([a.state, a.since, a.detail], [State.WORKING, 1_000_000, 'Building']);
+    const done = t.send('a', 'turn_complete', 3 * 3600 + 5);
+    assert.equal(done.notify?.kind, 'completed');
+    assert.equal(done.session.lastTurnSeconds, 3 * 3600 + 5);
+});
+
+test('a tool that fails after a very long time continues its turn too', () => {
+    const t = timeline();
+    t.send('a', 'prompt', 0);
+    t.send('a', 'tool_start', 1);
+    t.decay(3 * 3600);
+    assert.equal(t.send('a', 'tool_error', 3 * 3600 + 1).session.since, 1_000_000);
+});
+
+test('after a missed end the next turn starts afresh', () => {
+    const quiet = () => {
+        const t = timeline();
+        t.send('a', 'prompt', 0);
+        t.send('a', 'tool_start', 1);
+        t.decay(3 * 3600);
+        return t;
+    };
+    let t = quiet();
+    t.send('a', 'session_start', DAY);
+    assert.deepEqual([t.get('a').state, t.get('a').detail], [State.IDLE, 'Ready']);
+    t = quiet();
+    t.send('a', 'prompt', DAY);
+    assert.deepEqual([t.get('a').state, t.get('a').since, t.get('a').activeTools], [State.WORKING, 1_000_000 + DAY, 0]);
+    assert.notEqual(t.get('a').detail, 'No activity reported');
+    t = quiet();
+    t.send('a', 'tool_start', DAY); // its prompt was missed
+    assert.equal(t.get('a').activeTools, 1);
+    t.send('a', 'tool_end', DAY + 1);
+    assert.equal(t.send('a', 'turn_complete', DAY + 5).session.lastTurnSeconds, 5);
+    t = quiet();
+    assert.equal(t.send('a', 'turn_complete', DAY + 5).session.lastTurnSeconds, 0);
+    t = timeline(); // no tool ran, so the end of one proves nothing
+    t.send('a', 'prompt', 0);
+    t.decay(3600);
+    assert.equal(t.send('a', 'tool_end', DAY).session.state, State.IDLE);
+});

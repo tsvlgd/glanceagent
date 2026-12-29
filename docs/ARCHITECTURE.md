@@ -104,7 +104,7 @@ States: `idle`, `working`, `waiting`, `completed`, `error`, `ended`.
 
 | Event | Transition |
 | --- | --- |
-| `session_start` | new session to `idle` |
+| `session_start` | new session to `idle`; with `clear` always, with `resume` unless a question is open |
 | `prompt` | to `working`, turn timer starts |
 | `activity`, `tool_start` | to `working` (tool start also counts active tools) |
 | `tool_end`, `tool_error` | stays `working`; clears `waiting` |
@@ -116,6 +116,8 @@ States: `idle`, `working`, `waiting`, `completed`, `error`, `ended`.
 | `idle_hint` | `working` to `idle`; an open question stays |
 | `session_end` | to `ended`, removed after 2.5 seconds |
 | `process_gone` (synthesized) | to `ended`, flagged unexpected |
+| another session was opened in the same process with `clear` or `resume`, and this one is silent for a minute | to `ended`, quietly; never while it waits or runs a tool, and it returns if it reports again |
+| no event for 20 minutes, or 2 hours while a tool runs | `working` to `idle`; the end of that tool continues the turn |
 | decay timer | `completed` or `error` back to `idle` after the hold time |
 
 Late events whose timestamp is older than the last turn boundary are ignored,
