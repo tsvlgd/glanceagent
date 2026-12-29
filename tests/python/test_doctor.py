@@ -103,6 +103,12 @@ class DoctorTests(unittest.TestCase):
         self.pc.write_json(path, settings)
         self.assert_broken("claude", "10 of 11")
 
+    def test_claude_code_updated_since_the_install(self):
+        self.pc.command("claude", "#!/bin/bash\necho '2.1.358 (Claude Code)'\n")
+        self.assert_broken("claude", "11 of 12")
+        self.assertEqual(self.pc.run("install", "--claude").returncode, 0)
+        self.assertEqual(self.doctor()[0]["claude"]["status"], "ok")
+
     def test_settings_not_json(self):
         with open(self.pc.in_home(".claude/settings.json"), "w") as fh:
             fh.write("{oops")

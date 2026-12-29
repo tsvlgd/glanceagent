@@ -46,6 +46,7 @@ class MapEventTests(unittest.TestCase):
 
     def test_interrupt_and_tool_failure(self):
         self.assertEqual(self.kind(p("PostToolUseFailure", tool_name="Bash", error="x", is_interrupt=True)), "turn_interrupted")
+        self.assertEqual(self.kind(p("Interrupt", source="user", reason="stop")), "turn_interrupted")
         self.assertEqual(self.kind(p("PostToolUseFailure", tool_name="Bash", error="exit 1")), "tool_error")
 
     def test_unknown_and_invalid(self):

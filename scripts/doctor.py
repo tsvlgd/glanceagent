@@ -292,11 +292,12 @@ def check_claude(report):
         return broken(f"Claude Code's settings file cannot be read: {settings_path}",
                       "Repair the file (it must be valid JSON), then run this again.")
     registered = claude_hooks.registered(settings)
-    connected = [e for e in claude_hooks.EVENTS if e in registered]
+    wanted = claude_hooks.wanted_events(settings)
+    connected = [e for e in wanted if e in registered]
     if not connected:
         return broken("Claude Code is not connected: its settings do not mention the hook.")
-    if len(connected) < len(claude_hooks.EVENTS):
-        return broken(f"Claude Code is only partly connected ({len(connected)} of {len(claude_hooks.EVENTS)} events).")
+    if len(connected) < len(wanted):
+        return broken(f"Claude Code is only partly connected ({len(connected)} of {len(wanted)} events).")
     if settings.get("disableAllHooks"):
         return broken("Claude Code has all hooks switched off.", f"Remove disableAllHooks from {settings_path}")
     commands = sorted({c for found in registered.values() for c in found})

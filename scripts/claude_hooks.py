@@ -17,8 +17,10 @@ still name the hook by its earlier name.
 
 import json
 import os
+import re
 import shlex
 import shutil
+import subprocess
 import sys
 import time
 
@@ -28,7 +30,26 @@ EVENTS = [
     "SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure",
     "PermissionRequest", "Notification", "Stop", "StopFailure", "PreCompact", "SessionEnd",
 ]
+# Events of newer versions only. An older Claude Code stops with a question at
+# its start when the settings name an event it does not know.
+NEWER_EVENTS = {"Interrupt": (2, 1, 335)}
 TOOL_EVENTS = {"PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest"}
+
+
+def claude_version():
+    """The installed Claude Code as (2, 1, 358), or None."""
+    try:
+        out = subprocess.run(["claude", "--version"], capture_output=True, text=True, timeout=10, stdin=subprocess.DEVNULL).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    m = re.match(r"(\d+)\.(\d+)\.(\d+)", out)
+    return tuple(map(int, m.groups())) if m else None
+
+
+def wanted_events(settings):
+    """What to register. When the version is unknown, a newer event stays as it is."""
+    version, have = claude_version(), registered(settings)
+    return EVENTS + [e for e, since in NEWER_EVENTS.items() if (version >= since if version else e in have)]
 
 
 def load(path):
@@ -125,11 +146,12 @@ def command_for(hook_script):
 
 
 def add(settings, hook_script):
+    events = wanted_events(settings)
     settings, _ = strip(settings)
     if settings.get("hooks") is None:
         settings["hooks"] = {}
     command = {"type": "command", "command": command_for(hook_script), "timeout": 5}
-    for event in EVENTS:
+    for event in events:
         group = {"hooks": [dict(command)]}
         if event in TOOL_EVENTS:
             group = {"matcher": "*", "hooks": [dict(command)]}
@@ -214,7 +236,7 @@ def main(argv):
                 print(json.dumps(settings["hooks"], indent=2, ensure_ascii=False))
             elif json.dumps(settings) != before:
                 write(path, settings)
-            print(f"installed {len(EVENTS)} hook events into {path}{note}")
+            print(f"installed {len(registered(settings))} hook events into {path}{note}")
         else:
             settings, removed = strip(settings)
             if removed and not dry:
