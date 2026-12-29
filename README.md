@@ -6,7 +6,8 @@ See what Claude Code and OpenCode are doing, right in your GNOME top bar.
 
 * **Working:** the icon moves gently, in small steps.
 * **Needs you:** the icon hops and says "need you!". A padlock means the agent
-  asks for approval, a speech bubble means it has a question.
+  asks for approval, a speech bubble means it has a question. The sign stays
+  until you have answered.
 * **Done:** the icon hops a few times, then keeps a green check beside it until
   you have looked.
 * **Failed:** the icon hops a few times and shows a red triangle.
@@ -14,8 +15,9 @@ See what Claude Code and OpenCode are doing, right in your GNOME top bar.
 The icons also live on your empty desktop. You can switch either place off in the
 settings.
 
-Click an icon to see what the agent is doing and jump to its terminal. You get
-no notification for a session you are already looking at.
+Click an icon to see what the agent is doing and jump to its terminal. For a
+session you are already looking at, you get no notification and no hop, only the
+sign. The green check and the red triangle then go after about 10 seconds.
 
 ## Install
 

@@ -106,14 +106,30 @@ export class SessionStore {
         });
     }
 
-    // User dismissed the preview: the result was seen. The session keeps its
-    // state (so its icon stays visible) but stops bouncing for attention.
-    acknowledge(key) {
+    // The user saw or dismissed it. The session keeps its state (so its icon
+    // stays visible) but stops bouncing for attention. The sign of a result or an
+    // error stays for signSeconds more: Dismiss ends it at once, and seeing it
+    // again never makes it longer.
+    acknowledge(key, {now = Date.now() / 1000, signSeconds = 0} = {}) {
         const s = this.sessions.get(key);
-        if (!s || s.acknowledged)
+        const timed = s?.state === State.COMPLETED || s?.state === State.ERROR;
+        const signUntil = timed && signSeconds > 0 ? now + signSeconds : 0;
+        if (!s || (s.acknowledged && (s.signUntil ?? 0) <= signUntil))
             return false;
-        this.sessions.set(key, {...s, acknowledged: true});
+        this.sessions.set(key, {...s, acknowledged: true, signUntil});
         return true;
+    }
+
+    // Take away the signs whose time is over. Returns how many.
+    endSigns(now) {
+        let n = 0;
+        for (const [key, s] of this.sessions) {
+            if (!s.signUntil || s.signUntil > now)
+                continue;
+            this.sessions.set(key, {...s, signUntil: 0});
+            n++;
+        }
+        return n;
     }
 
     // A session that still waits but that no window shows: not listed while

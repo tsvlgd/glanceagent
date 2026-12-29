@@ -4,7 +4,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 
 import {SessionStore} from '../../extension/glanceagent@mehfooj.dev/lib/core/store.js';
-import {markFor, markedSession, motionFor, nextReminder, REMIND_SECONDS} from '../../extension/glanceagent@mehfooj.dev/lib/core/attention.js';
+import {markFor, markedSession, motionFor, nextReminder, nextSignEnd, REMIND_SECONDS, SIGN_ARRIVED_SECONDS, SIGN_WATCHED_SECONDS} from '../../extension/glanceagent@mehfooj.dev/lib/core/attention.js';
 
 const KEY = 'claude-code:s';
 function waiting(kind = 'permission') {
@@ -125,7 +125,8 @@ test('a new question in a session whose first one was seen asks again', () => {
 test('each need has its own mark; working and idle have none', () => {
     for (const [kind, mark] of [['permission', 'approval'], ['input_needed', 'question'], ['turn_error', 'error'], ['turn_complete', 'done']]) {
         assert.equal(markOf([['a', 'prompt'], ['a', kind]]), mark);
-        assert.equal(markOf([['a', 'prompt'], ['a', kind]], ['a']), null, `${kind} seen`);
+        const stays = kind === 'permission' || kind === 'input_needed';
+        assert.equal(markOf([['a', 'prompt'], ['a', kind]], ['a']), stays ? mark : null, `${kind} seen`);
         assert.equal(markOf([['a', 'prompt'], ['a', kind], ['a', 'prompt']]), null, `${kind} over`);
     }
     assert.equal(markOf([['a', 'session_start']]), null);
@@ -137,21 +138,132 @@ test('the marked session is the one the mark is about, not always the main one',
     assert.equal(groupOf(doneWhileBusy).primary.id, 'b');
     assert.equal(marked(doneWhileBusy), 'a');
     assert.equal(marked(doneWhileBusy, ['a']), null);
-    // A seen approval stays the main one, but a new error is what the icon shows.
-    const seenApproval = [['a', 'prompt'], ['a', 'permission'], ['b', 'prompt'], ['b', 'turn_error']];
-    assert.equal(marked(seenApproval), 'a');
-    assert.equal(groupOf(seenApproval, ['a']).primary.id, 'a');
-    assert.equal(marked(seenApproval, ['a']), 'b');
+    // A seen question stays the main one, but a new error is what the icon shows.
+    const seenQuestion = [['a', 'prompt'], ['a', 'input_needed'], ['b', 'prompt'], ['b', 'turn_error']];
+    assert.equal(marked(seenQuestion), 'a');
+    assert.equal(groupOf(seenQuestion, ['a']).primary.id, 'a');
+    assert.equal(marked(seenQuestion, ['a']), 'b');
+    assert.equal(marked(seenQuestion, ['a', 'b']), 'a');
 });
 
-test('among several sessions the most urgent unseen need is marked', () => {
+test('an approval is marked before all, then an unseen need before a seen one', () => {
     const mixed = [['a', 'prompt'], ['a', 'turn_complete'], ['b', 'prompt'], ['b', 'turn_error'], ['c', 'prompt'], ['c', 'input_needed'], ['d', 'prompt']];
     assert.equal(markOf(mixed), 'question');
     assert.equal(markOf(mixed, ['c']), 'error');
     assert.equal(markOf(mixed, ['c', 'b']), 'done'); // also while d still works
-    assert.equal(markOf(mixed, ['c', 'b', 'a']), null);
-    // A seen approval next to an open question shows the question.
-    assert.equal(markOf([['a', 'prompt'], ['a', 'input_needed'], ['b', 'prompt'], ['b', 'permission']], ['b']), 'question');
+    assert.equal(markOf(mixed, ['c', 'b', 'a']), 'question'); // seen, but still open
+    const marked = (...args) => markedSession(groupOf(...args)).id;
+    // Also before a question that is newer, and when only the approval was seen.
+    const both = [['b', 'prompt'], ['b', 'permission'], ['a', 'prompt'], ['a', 'input_needed']];
+    assert.equal(marked(both), 'b');
+    assert.equal(marked(both, ['b']), 'b');
+    const approvals = [['a', 'prompt'], ['a', 'permission'], ['b', 'prompt'], ['b', 'permission']];
+    assert.equal(marked(approvals), 'b');
+    assert.equal(marked(approvals, ['b']), 'a');
+});
+
+// One session at a given time, seen through the store like the extension does.
+function signs() {
+    const st = new SessionStore({holdSeconds: 180});
+    const at = (kind, ts, more = {}) => st.ingestLine(JSON.stringify({v: 1, ts, provider: 'claude-code', session: 's', kind, ...more}), {now: ts});
+    at('prompt', 90);
+    return {st, at, next: now => nextSignEnd(st.liveSessions(), now),
+        watched: now => st.acknowledge(KEY, {now, signSeconds: SIGN_WATCHED_SECONDS}),
+        arrived: now => st.acknowledge(KEY, {now, signSeconds: SIGN_ARRIVED_SECONDS}),
+        group: () => st.byProvider().get('claude-code'),
+        mark: now => {
+            st.endSigns(now);
+            const agg = st.byProvider().get('claude-code');
+            return agg ? markFor(agg) : null;
+        }};
+}
+
+test('an open approval or question keeps its sign, watched, visited or dismissed', () => {
+    for (const [kind, mark] of [['permission', 'approval'], ['input_needed', 'question']]) {
+        for (const see of ['watched', 'arrived', 'dismissed']) {
+            const s = signs();
+            s.at(kind, 100);
+            assert.equal(see === 'dismissed' ? s.st.acknowledge(KEY) : s[see](100), true);
+            assert.equal(s.next(100), null); // no timer for a sign that has no end
+            assert.equal(s.mark(5000), mark, `${kind} ${see}`);
+            // Quiet all the same.
+            assert.equal(motionFor(s.group()), 'none');
+            assert.equal(s.group().acknowledged, true);
+            assert.equal(nextReminder(s.st.liveSessions(), 5000), null);
+        }
+    }
+});
+
+test('the sign of a seen approval goes when it is answered, cancelled or the session ends', () => {
+    for (const kind of ['permission_resolved', 'tool_end', 'turn_interrupted', 'prompt', 'session_end']) {
+        const s = signs();
+        s.at('permission', 100);
+        s.watched(100);
+        s.at(kind, 101);
+        assert.equal(s.mark(101), null, kind);
+    }
+    const hidden = signs();
+    hidden.at('permission', 100);
+    hidden.watched(100);
+    hidden.st.setHidden(KEY, true);
+    assert.equal(hidden.mark(101), null);
+    assert.equal(markFor({sessions: hidden.st.liveSessions()}), null);
+});
+
+test('a result or an error that arrives while watched shows its sign for 10 seconds, quietly', () => {
+    assert.equal(SIGN_WATCHED_SECONDS, 10);
+    for (const [kind, mark] of [['turn_complete', 'done'], ['turn_error', 'error']]) {
+        const s = signs();
+        s.at(kind, 100);
+        s.watched(100);
+        assert.equal(motionFor(s.group()), 'none');
+        assert.equal(s.group().acknowledged, true);
+        assert.equal(s.next(103), 7);
+        assert.equal(s.mark(109.9), mark);
+        assert.equal(s.mark(110), null);
+        assert.equal(s.next(110), null);
+        assert.equal(s.st.get(KEY).state, kind === 'turn_complete' ? 'completed' : 'error'); // only the sign went
+    }
+});
+
+test('an unseen result keeps its sign until the user comes, and 2 seconds more', () => {
+    assert.equal(SIGN_ARRIVED_SECONDS, 2);
+    for (const [kind, mark] of [['turn_complete', 'done'], ['turn_error', 'error']]) {
+        const s = signs();
+        s.at(kind, 100);
+        assert.equal(s.next(150), null);
+        assert.equal(s.mark(150), mark);
+        s.arrived(150);
+        assert.equal(s.mark(151.9), mark);
+        assert.equal(s.mark(152), null);
+    }
+});
+
+test('dismiss ends the sign of a result at once, and nothing makes a sign longer', () => {
+    const s = signs();
+    s.at('turn_complete', 100);
+    s.watched(100);
+    assert.equal(s.watched(105), false);
+    assert.equal(s.next(105), 5);
+    assert.equal(s.st.acknowledge(KEY), true);
+    assert.equal(markFor(s.group()), null);
+    assert.equal(s.next(105), null);
+    assert.equal(s.st.acknowledge(KEY), false);
+    assert.equal(s.arrived(106), false); // it does not come back
+    const unseen = signs();
+    unseen.at('turn_error', 100);
+    unseen.st.acknowledge(KEY);
+    assert.equal(markFor(unseen.group()), null);
+});
+
+test('the time of an old sign does not touch the next one', () => {
+    const s = signs();
+    s.at('turn_complete', 100);
+    s.watched(100);
+    s.at('prompt', 102);
+    assert.equal(s.next(102), null);
+    s.at('turn_complete', 105); // nobody there this time
+    assert.equal(s.mark(150), 'done');
 });
 
 test('the done mark goes when the result decays', () => {

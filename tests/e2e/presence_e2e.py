@@ -189,7 +189,38 @@ for s in (S1, S2):
     emit(s, "session_start", pid=PID[s], title=TITLE[s])
 time.sleep(0.6)
 
-# A. Watching the session's own tab: nothing at all.
+# W. An editor window that owns the session is in front, on its project. That does
+# not prove that the user reads the session: the sign shows, and nothing else.
+ED = f"ed-{RUN}"
+PID[ED], TITLE[ED] = int(open(os.path.join(STATE, "org.test.Editor.pid")).read()), "Tidy the cart"
+
+def quiet(st):
+    return notes(st) == base and panel(st)["motion"] == "none" and not panel(st)["bubble"]
+
+set_title("org.test.Editor", "cart.ts - web-shop - Editor")
+focus("web-shop")
+ctl("tray-clear"); time.sleep(0.2); base = notes(state())
+emit(ED, "prompt", detail="x", pid=PID[ED], title=TITLE[ED]); wait_state(ED, "working")
+for kind, mark, words in (("permission", "approval", "Needs your approval"), ("input_needed", "question", "Waiting for your input")):
+    emit(ED, kind, detail="Approve: Bash", request=mark, title=TITLE[ED]); wait_state(ED, "waiting")
+    check(f"W editor in front: {mark} shows its sign", shows(mark, words), panel(state()))
+    check(f"W editor in front: {mark} brings no hop, bubble or notification", quiet(state()), [panel(state()), state()["notifications"]])
+    check(f"W editor in front: {mark} needs no timer", not state()["attentionTimer"], state()["attentionTimer"])
+    emit(ED, "permission_resolved", request=mark); wait_state(ED, "working")
+    check(f"W {mark} answered: the dot is back", shows(None, "Streaming"), panel(state()))
+for kind, mark, words in (("turn_complete", "done", "Completed"), ("turn_error", "error", "Stopped with an error")):
+    began = time.time()
+    turn(ED, kind)
+    check(f"W editor in front: {mark} shows its sign", shows(mark, words), panel(state()))
+    check(f"W editor in front: {mark} brings no hop, bubble or notification", quiet(state()), [panel(state()), state()["notifications"]])
+    gone = wait_for(lambda st: panel(st)["mark"] is None, 20)
+    check(f"W {mark}: the sign goes after 10 seconds, not before", gone and time.time() - began >= 10, (time.time() - began, panel(state())))
+    check(f"W {mark}: the dot is back, and no timer is left", shows(None, words) and not state()["attentionTimer"], [panel(state()), state()["attentionTimer"]])
+emit(ED, "session_end", reason="other")
+wait_for(lambda st: panel(st) is None)
+set_title("org.test.Editor", "notes.txt - Editor")
+
+# A. Watching the session's own tab: only the sign.
 set_title("org.test.Terminal", f"{STAR} {T1}")
 focus(T1)
 ctl("tray-clear"); time.sleep(0.2); base = notes(state())
@@ -202,6 +233,7 @@ emit(S1, "permission", detail="Approve: Bash", title=T1); wait_state(S1, "waitin
 st = state()
 check("A watching tab: no notification on approval", notes(st) == base, st["notifications"])
 check("A watching tab: no bounce on approval", panel(st)["motion"] == "none", panel(st))
+check("A watching tab: the padlock shows", shows("approval", "Needs your approval"), panel(state()))
 resolve(S1)
 
 # B. Other Claude tab active in the same window: notify and hop until it is seen.
@@ -221,8 +253,9 @@ settle()
 st = state()
 check("C arrive at tab: notification withdrawn", notes(st) == base, st["notifications"])
 check("C arrive at tab: icon still", at_rest(), panel(state()))
-check("C arrive at tab: no sign, the dot is back", shows(None, "Needs your approval"), panel(state()))
+check("C arrive at tab: the padlock stays until the answer", shows("approval", "Needs your approval"), panel(state()))
 resolve(S1)
+check("C answered: no sign, the dot is back", shows(None, "Streaming"), panel(state()))
 
 # D. Another app focused: notify and bounce.
 focus("notes.txt")
@@ -237,9 +270,12 @@ wait_for(lambda st: panel(st)["hops"] >= 4)
 time.sleep(1.5)
 check("D result: exactly 4 hops, then rest", panel(state())["hops"] == 4 and not panel(state())["moving"], panel(state()))
 check("D result: the pill is still there after the hops", shows("done", "Completed") and panel(state())["rect"]["w"] > narrow, (narrow, panel(state())))
+arrived = time.time()
 focus(T1)  # back to the terminal, still on s1's tab: seen
 settle()
 st = state()
+gone = wait_for(lambda st: panel(st)["mark"] is None)
+check("D seen: the pill goes after 2 seconds, not at once", gone and time.time() - arrived >= 2, (time.time() - arrived, panel(state())))
 check("D seen: the pill is gone, the icon as narrow as before", shows(None, "Completed") and wait_for(lambda st: panel(st)["rect"]["w"] == narrow, 4), (narrow, panel(state())))
 check("D back to window on that tab: withdrawn", notes(st) == base, st["notifications"])
 
@@ -369,7 +405,7 @@ check("K answered: back to the working motion", panel(state())["motion"] == tile
 emit(S1, "permission", detail="Approve: fourth", request="r4", title=T1); wait_state(S1, "waiting")
 check("K asked again: hops again", hops_past(2), panel(state()))
 ctl("click", "claude-code"); time.sleep(0.4); ctl("action", "Dismiss")
-check("K dismissed: no sign on either", shows(None, "Needs your approval"), [panel(state()), tile(state())])
+check("K dismissed: the padlock stays on both", shows("approval", "Needs your approval"), [panel(state()), tile(state())])
 check("K dismissed: icon and tile still", at_rest() and tile(state())["motion"] == "none" and not tile(state())["moving"], [panel(state()), tile(state())])
 ctl("set", "show-on", "'desktop'")
 emit(S1, "permission_resolved", request="r4"); wait_state(S1, "working")
@@ -397,14 +433,16 @@ emit(S1, "permission", detail="Approve: fifth", request="r6", title=T1); wait_st
 check("T an approval: the card opens on it", opens_on(S1), state()["preview"])
 ctl("action", "Dismiss")
 turn(S2, "turn_error")
-check("T approval seen, then an error: the sign is the error", shows("error", "Stopped with an error"), [panel(state()), tile(state())])
+check("T approval dismissed, then an error: the padlock stays", shows("approval", "Needs your approval"), [panel(state()), tile(state())])
+emit(S1, "permission_resolved", request="r6"); wait_state(S1, "working")
+check("T approval answered: the sign is the error", shows("error", "Stopped with an error"), [panel(state()), tile(state())])
 check("T the card opens on the error", opens_on(S2), state()["preview"])
 ctl("click", "claude-code")
 emit(S1, "permission", detail="Approve: sixth", request="r7", title=T1)
 check("T a new approval comes before the error", shows("approval", "Needs your approval") and opens_on(S1), [panel(state()), state()["preview"]])
 ctl("action", "Dismiss")
 emit(S2, "session_end", reason="other")
-emit(S1, "permission_resolved", request="r6"); emit(S1, "permission_resolved", request="r7"); wait_state(S1, "working")
+emit(S1, "permission_resolved", request="r7"); wait_state(S1, "working")
 ctl("set", "show-on", "'desktop'")
 
 # N. With a second, smaller monitor: a tile saved where no monitor is, or across
