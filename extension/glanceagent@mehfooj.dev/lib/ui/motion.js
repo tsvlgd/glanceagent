@@ -1,7 +1,8 @@
 // Shared tile motion, used by the desktop tiles and the top bar icons.
 // Which one an agent gets is decided in lib/core/attention.js.
 //
-//   work       gentle, continuous up and down while the agent is working
+//   work       up and down in a few small steps a second while the agent is
+//              working (lib/core/steps.js); pauses while not on screen
 //   ask        hops with a bounce and a short rest, without end, while an
 //              approval or a question waits for the user. Stops when it is
 //              answered, seen or dismissed; pauses while the icon is not on
@@ -9,11 +10,17 @@
 //   attention  the same hop, ATTENTION_HOPS times, then still: a result or an
 //              error. A newer one (a new token) hops again.
 //   none       still (idle, or reduced motion)
+//
+// Never use one ease with repeatCount and autoReverse: when the shell stalls
+// (450 ms is already enough), Clutter's timeline loses the sign of the overflow
+// and the icon jumps billions of pixels away. The top bar is drawn through one
+// texture sized to everything in it, so the whole bar then goes blank.
 
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 
-const WORK_MS = 380;
+import {CYCLE, STEP_MS, workOffset} from '../core/steps.js';
+
 const HOP_UP_MS = 170;
 const HOP_DOWN_MS = 460;
 // Hop again almost at once, so it reads as urgent next to the working motion.
@@ -44,6 +51,38 @@ export function popOut(actor) {
     });
 }
 
+// One timer for all working icons, so that they move in the same frame. It runs
+// only while at least one of them is on screen. It counts steps, not time, so
+// after a stall the icons go on with the next step.
+const stepping = new Set();
+let stepTimer = 0;
+let step = 0;
+
+function startStepping(motion) {
+    if (!stepTimer) {
+        step = 0;
+        stepTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, STEP_MS, () => {
+            step = (step + 1) % CYCLE;
+            for (const m of stepping)
+                m.stepTo(step);
+            return GLib.SOURCE_CONTINUE;
+        });
+    }
+    stepping.add(motion);
+    motion.stepTo(step);
+}
+
+function stopStepping(motion) {
+    stepping.delete(motion);
+    if (stepping.size || !stepTimer)
+        return;
+    GLib.source_remove(stepTimer);
+    stepTimer = 0;
+}
+
+// Whether the timer for the steps runs (test harness only).
+export const isStepping = () => stepTimer !== 0;
+
 export class Motion {
     // amplitude: pixels for the work motion; the hop is a bit higher.
     constructor(actor, amplitude) {
@@ -69,7 +108,7 @@ export class Motion {
 
     // Whether anything is still scheduled or animating (test harness only).
     get active() {
-        return this._timer !== 0 || this._actor.get_transition('translation-y') !== null;
+        return this._timer !== 0 || stepping.has(this) || this._actor.get_transition('translation-y') !== null;
     }
 
     // token: identifies one attention episode; a new token hops again even
@@ -114,30 +153,17 @@ export class Motion {
         if (!this._actor.mapped)
             this._settle();
         else if (this._mode === 'work')
-            this._sway(this._actor.translation_y > -this._amp / 2);
+            startStepping(this);
         else if (!this._held)
             this._hop();
         else
             this._settle();
     }
 
-    // One way up or down, then the other. Never one ease with repeatCount and
-    // autoReverse: when the shell stalls (450 ms is already enough),
-    // Clutter's timeline loses the sign of the overflow and the icon jumps
-    // billions of pixels away. The top bar is drawn through one texture sized
-    // to everything in it, so the whole bar then goes blank.
-    _sway(up) {
-        let instant = true; // animations are off: a loop would never return
-        this._actor.ease({
-            translation_y: up ? -this._amp : 0,
-            duration: WORK_MS,
-            mode: Clutter.AnimationMode.EASE_IN_OUT_QUAD,
-            onComplete: () => {
-                if (!instant)
-                    this._sway(!up);
-            },
-        });
-        instant = false;
+    // Called at every step, and once at the start: whatever the icon did before,
+    // it goes on from the height the others are at.
+    stepTo(n) {
+        this._actor.translation_y = workOffset(n, this._amp);
     }
 
     _settle() {
@@ -171,6 +197,7 @@ export class Motion {
     }
 
     _clear() {
+        stopStepping(this);
         if (this._timer) {
             GLib.source_remove(this._timer);
             this._timer = 0;

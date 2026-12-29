@@ -13,6 +13,8 @@
 * Cards and icons stay together on one monitor when you have several.
 * The top bar no longer goes blank after the desktop stalls for a moment. If an
   icon is ever drawn wrongly, GlanceAgent repairs the bar by itself.
+* The icon of a working agent moves in small, slow steps, so that the desktop has
+  less to do while an agent works.
 * After Esc or a refused approval the icon stops asking or working at once. For
   Claude Code this needs version 2.1.335 or later.
 * A session whose agent was killed goes away, and so does an old one that Claude

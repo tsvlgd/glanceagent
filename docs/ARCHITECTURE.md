@@ -42,7 +42,7 @@ draws the icons, the card and the notifications.
 | Session state store | `lib/core/store.js`, `lib/core/model.js` | Pure reducer from events to session records. Aggregation per provider. Pending prompts are tracked per agent and, where the agent names it, per request. No GObject imports, so Node tests run it unchanged. |
 | Activity manager | `extension.js` | Wires spool, store, liveness, decay, notifications and UI. Owns every timer and signal and releases them in `disable()`. |
 | Notification integration | `lib/core/policy.js`, `lib/core/presence.js`, `lib/notifier.js` | Pure spam policy, a pure "is the user already watching this session" check, and the GNOME MessageTray. One notification per session, replaced in place. |
-| Presentation | `lib/ui/indicators.js`, `lib/ui/panel.js`, `lib/ui/preview.js`, `lib/ui/motion.js`, `lib/ui/mark.js`, `lib/core/attention.js`, `lib/core/markart.js`, `lib/core/bar.js`, `lib/core/roaming.js`, `lib/desktopstate.js`, `stylesheet.css` | Desktop tiles that roam in play mode and can be parked by dragging, top bar icons placed anywhere on the bar with a "done" or "needs you" bubble, motion by state (gentle while working, hopping without a pause while a question waits, four hops for a result or an error, still when idle), a mark for what the agent needs (a sign for an approval, a question or an error, a pill for a result nobody has seen yet), the logo version that can be seen on the bar, a focus safe preview card 380 px wide, hover labels. |
+| Presentation | `lib/ui/indicators.js`, `lib/ui/panel.js`, `lib/ui/preview.js`, `lib/ui/motion.js`, `lib/ui/mark.js`, `lib/core/attention.js`, `lib/core/steps.js`, `lib/core/markart.js`, `lib/core/bar.js`, `lib/core/roaming.js`, `lib/desktopstate.js`, `stylesheet.css` | Desktop tiles that roam in play mode and can be parked by dragging, top bar icons placed anywhere on the bar with a "done" or "needs you" bubble, motion by state (small steps while working, hopping without a pause while a question waits, four hops for a result or an error, still when idle), a mark for what the agent needs (a sign for an approval, a question or an error, a pill for a result nobody has seen yet), the logo version that can be seen on the bar, a focus safe preview card 380 px wide, hover labels. |
 | Provider registry | `lib/providers.js` | Name, icon, order and liveness strategy per agent. Adding an agent means one adapter plus one entry here. |
 
 ## Key decisions
@@ -92,7 +92,11 @@ draws the icons, the card and the notifications.
    lives in the pure `lib/core/roaming.js` so Node tests cover it.
 10. **One texture for the bar.** GNOME draws the whole top bar through one
    texture sized to everything in it, so a single icon at an impossible place
-   blanks every item. Endless motion is therefore a chain of short animations,
+   blanks every item. An icon that moves in it also has the whole bar
+   drawn again for every frame. The motion of a working agent, which can last for
+   many minutes, is therefore about six whole pixel steps a second
+   (`lib/core/steps.js`), all icons in the same frame and on one timer that runs
+   only while a working icon is on screen. Hops are chains of short animations,
    never one repeating animation, which breaks after a stall. As a safety net,
    a check every 4 seconds looks at what our icons paint: impossible once, they
    are taken out and put back; twice, they stay out until the next login and one

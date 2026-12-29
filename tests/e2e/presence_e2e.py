@@ -385,6 +385,8 @@ def opens_on(session):
     time.sleep(0.4)
     return opened["open"] and opened["selected"] == f"claude-code:{session}"
 
+# The card hangs from the tile, so no window may cover it.
+ctl("set", "show-on", "'always'")
 turn(S2, detail="All pages work")
 check("T one works, one is done: the pill", shows("done", "Completed"), [panel(state()), tile(state())])
 check("T the tile's name is all about the one that is done", "Completed" in tile(state())["name"] and "All pages work" in tile(state())["name"], tile(state()))
@@ -403,6 +405,7 @@ check("T a new approval comes before the error", shows("approval", "Needs your a
 ctl("action", "Dismiss")
 emit(S2, "session_end", reason="other")
 emit(S1, "permission_resolved", request="r6"); emit(S1, "permission_resolved", request="r7"); wait_state(S1, "working")
+ctl("set", "show-on", "'desktop'")
 
 # N. With a second, smaller monitor: a tile saved where no monitor is, or across
 # two of them, is fully visible on one, and its card opens on the same one.
@@ -541,6 +544,44 @@ seen = []
 for _ in range(12):
     seen.append(offsets()); time.sleep(0.07)
 check("O and both still move", all(len({round(o[n], 1) for o in seen}) > 2 for n in (0, 1)), seen)
+check("O in whole pixels", all(v == round(v) for o in seen for v in o), seen)
+
+# Working may last for many minutes, so it must not keep the shell drawing. The
+# quietest of a few spells counts: other things on the screen draw frames too.
+def frames_a_second():
+    rates = []
+    for _ in range(4):
+        n, t = ctl("frames")["result"]["frames"], time.time()
+        time.sleep(2)
+        rates.append((ctl("frames")["result"]["frames"] - n) / (time.time() - t))
+    return min(rates)
+
+rate = frames_a_second()
+check("O working: icon and tile share a few frames a second", 3 < rate < 10, rate)
+def no_steps():
+    return at_rest() and wait_for(lambda st: not st["stepping"] and not tile(st)["moving"] and offsets() == (0, 0))
+def both_step():
+    return wait_for(lambda st: st["stepping"] and panel(st)["moving"] and tile(st)["moving"])
+for name, off, on in (("GNOME's animations", ("reduced-motion", "on"), ("reduced-motion", "off")),
+                      ("our own setting", ("set", "animate-working", "false"), ("set", "animate-working", "true"))):
+    ctl(*off)
+    check(f"O {name} switched off: still, and no timer", no_steps(), [state()["stepping"], panel(state()), tile(state())])
+    ctl(*on)
+    check(f"O {name} back on: both step", both_step(), [state()["stepping"], panel(state()), tile(state())])
+ctl("fullscreen")
+check("O hidden by a fullscreen window: no timer", wait_for(lambda st: not st["stepping"]), [panel(state()), tile(state())])
+ctl("fullscreen")
+check("O back from fullscreen: both step", both_step(), [panel(state()), tile(state())])
+# The turn ends at any point of a step: the icon hops and rests in its place.
+for wait in (0, 0.25, 0.55):
+    time.sleep(wait)
+    turn(S2); turn(S1)
+    check(f"O done {wait} s later: back in place, in the pill", wait_for(lambda st: panel(st)["mark"] == "done" and panel(st)["hops"] >= 4 and not panel(st)["moving"])
+          and offsets() == (0, 0) and not state()["stepping"], [state()["stepping"], panel(state()), tile(state())])
+    for s in (S1, S2):
+        emit(s, "prompt", detail="go on", title={S1: T1, S2: T2}[s]); wait_state(s, "working")
+    check("O and at work again", both_step(), [panel(state()), tile(state())])
+check("O the bar was never repaired", state()["barFailures"] == 0, state()["barFailures"])
 ctl("set", "show-on", "'desktop'")
 
 # S. The process of a session turned to another one more than a minute ago: the
