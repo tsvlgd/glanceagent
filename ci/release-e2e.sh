@@ -156,7 +156,8 @@ shown release-check || fail "a report from the installed hook never reached the 
 say "a prompt in Claude Code reaches the top bar"
 # A settings file can outlive the hook. Claude Code reads a failing hook as
 # "block this prompt", so the registered command has to end well without it.
-echo '{}' | env HOME=/nonexistent sh -c "${HOOK//$HOME//nowhere}" || fail "a missing hook file would block Claude Code"
+# No pipe: the command may end before it reads, and pipefail would blame the hook.
+env HOME=/nonexistent sh -c "${HOOK//$HOME//nowhere}" <<<'{}' || fail "a missing hook file would block Claude Code"
 say "a missing hook file does not block Claude Code"
 doctor_says reports-claude-code ok
 "$GA" doctor || fail "doctor finds a problem in a working install"
