@@ -177,21 +177,56 @@ def describe_approval(name, tool_input):
     return f"{desc} · {cmd}" if desc else f"Running {cmd}"
 
 
+PROC = "/proc"
+# What Claude Code starts a hook through, never the agent itself.
+HELPERS = re.compile(r"(?:ba|da|z|a|fi|k|mk)?sh|busybox|python[\d.]*")
+# Claude Code under another name: installed with npm it is a node process, and
+# started by its full path a file named after its version.
+AGENT = re.compile(r"claude.*|node|node-MainThread|MainThread|bun|deno|\d+\.\d+\.\d+.*")
+FIRST_PID_NAMESPACE = 0xEFFFFFFC  # fixed in the kernel (PROC_PID_INIT_INO)
+
+
+def desktop_sees_our_pids():
+    """False in a container with process numbers of its own.
+
+    There, "37" names another process, or none, on the desktop: the session would
+    be reported as ended at once.
+    """
+    try:
+        if os.stat(f"{PROC}/self/ns/pid").st_ino == FIRST_PID_NAMESPACE:
+            return True
+        pids = [name for name in os.listdir(PROC) if name.isdigit()]
+    except OSError:
+        return True
+    for pid in pids:
+        try:
+            with open(f"{PROC}/{pid}/comm") as fh:
+                if fh.read().strip() == "gnome-shell":
+                    return True  # the desktop itself runs in here
+        except OSError:
+            pass
+    return False
+
+
 def find_agent_pid():
-    """The long lived claude process is an ancestor: hook -> sh -c -> claude."""
+    """The long lived Claude Code process: the nearest ancestor that looks like
+    it, for example hook -> sh -c -> claude, else the nearest that is no shell.
+
+    A wrapper script that started it can be named claude too, so near wins.
+    """
     pid = os.getppid()
     fallback = None
-    for _ in range(6):
+    for _ in range(8):
         try:
-            with open(f"/proc/{pid}/stat", "rb") as fh:
+            with open(f"{PROC}/{pid}/stat", "rb") as fh:
                 stat = fh.read().decode("utf-8", "replace")
             comm = stat[stat.index("(") + 1 : stat.rindex(")")]
             ppid = int(stat[stat.rindex(")") + 2 :].split()[1])
         except (OSError, ValueError, IndexError):
             break
-        if comm == "claude" or comm.startswith("claude"):
+        if AGENT.fullmatch(comm):
             return pid
-        if fallback is None and comm not in ("sh", "bash", "dash", "zsh", "python3", "python"):
+        if fallback is None and not HELPERS.fullmatch(comm):
             fallback = pid
         if ppid <= 1:
             break
@@ -406,7 +441,7 @@ def build_event(payload, now=None):
         if title:
             event["title"] = title
     if kind in ("session_start", "prompt"):
-        pid = find_agent_pid()
+        pid = find_agent_pid() if desktop_sees_our_pids() else None
         if pid:
             event["pid"] = pid
         term = terminal_info()

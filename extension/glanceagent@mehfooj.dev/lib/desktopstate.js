@@ -5,10 +5,20 @@ import Meta from 'gi://Meta';
 import GLib from 'gi://GLib';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-// Desktop icon helpers are full screen client windows; they are the desktop.
+import {isDesktopWindow} from './core/desktoplayer.js';
+
 function isDesktopLayer(w) {
-    const title = w.get_title() ?? '';
-    return w.get_window_type() === Meta.WindowType.DESKTOP || title.startsWith('Desktop Icons') || Boolean(w.customJS_ding);
+    return isDesktopWindow({
+        title: w.get_title(),
+        wmClass: w.get_wm_class(),
+        desktopType: w.get_window_type() === Meta.WindowType.DESKTOP,
+        marked: Boolean(w.customJS_ding),
+        everyWorkspace: w.is_on_all_workspaces(),
+        maximized: w.is_maximized?.() ?? (w.maximized_horizontally || w.maximized_vertically), // is_maximized: GNOME 49 and later
+        fullscreen: w.is_fullscreen(),
+        rect: w.get_frame_rect(),
+        monitor: Main.layoutManager.monitors[w.get_monitor()],
+    });
 }
 
 export function isAppWindow(w) {
