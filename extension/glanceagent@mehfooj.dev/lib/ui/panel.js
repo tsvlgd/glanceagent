@@ -9,6 +9,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 
 import {markFor, motionFor} from '../core/attention.js';
+import {isDarkBar} from '../core/bar.js';
 import {fitInside, monitorAt} from '../core/screens.js';
 import {isImpossible} from '../core/selfcheck.js';
 import {State} from '../core/model.js';
@@ -35,10 +36,13 @@ class PanelIcon {
         this.dot = new St.Widget({style_class: 'aimon-dot aimon-panel-dot', x_align: Clutter.ActorAlign.CENTER});
         // Sessions of this agent, beside the icon as on the desktop tile; only from two on.
         this.count = new St.Label({style_class: 'aimon-panel-count', text: '', visible: false, y_align: Clutter.ActorAlign.CENTER});
-        const logo = info.icon ? extensionDir.get_child('icons').get_child(info.icon) : null;
-        this.marked = new MarkedIcon(logo, {dot: this.dot, count: this.count});
+        const logo = name => (name ? extensionDir.get_child('icons').get_child(name) : null);
+        this.marked = new MarkedIcon(logo(info.icon), logo(info.iconOnDark), {dot: this.dot, count: this.count});
         this.icon = this.marked.icon;
         this.button.add_child(this.marked.actor);
+        // Both change with the theme, and the bar also with what is behind it.
+        this._barStyleId = Main.panel.connect('style-changed', () => this._syncBar());
+        this.button.connect('style-changed', () => this._syncBar());
 
         this.tooltip = new St.BoxLayout({style_class: 'aimon-tooltip', visible: false, reactive: false});
         this._tipDot = new St.Widget({style_class: 'aimon-dot aimon-dot-small', y_align: Clutter.ActorAlign.CENTER});
@@ -124,6 +128,14 @@ class PanelIcon {
         this._motion.set(animate ? motionFor(agg) : 'none', agg.attentionSince);
     }
 
+    _syncBar() {
+        // Without a stage there is no theme yet; the style changes on arrival.
+        if (this.button.get_stage() && Main.panel.get_stage()) {
+            this.marked.setDarkBar(isDarkBar(Main.panel.get_theme_node().get_background_color(),
+                this.button.get_theme_node().get_foreground_color()));
+        }
+    }
+
     // Held by the pointer: no hover label, and an endless hop waits.
     setDragged(on) {
         this._suppressTip = on;
@@ -174,6 +186,7 @@ class PanelIcon {
     destroy() {
         this._motion.destroy();
         this.marked.destroy();
+        Main.panel.disconnect(this._barStyleId);
         if (this._bubbleTimer)
             GLib.source_remove(this._bubbleTimer);
         this._bubbleTimer = 0;

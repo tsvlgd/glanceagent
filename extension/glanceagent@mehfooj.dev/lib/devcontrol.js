@@ -161,6 +161,11 @@ export class DevControl {
                 new Gio.Settings({schema_id: 'org.gnome.desktop.notifications'}).set_boolean('show-banners', args[0] !== 'on');
                 result = {dnd: args[0]};
                 break;
+            case 'bar':
+                // bar <css colour>: another theme's top bar; without one, the real theme again.
+                Main.panel.style = args[0] ? `background-color: ${args[0]};` : null;
+                result = {bar: args[0] ?? null};
+                break;
             case 'set':
                 // set <key> <gvariant text>, for example: set show-on 'always'
                 result = this._api.setSetting(args[0], args.slice(1).join(' '));
