@@ -58,7 +58,8 @@ def create(home, runtime, settings_files):
     for path in settings_files:
         settings = claude_hooks.load(path)
         for event, groups in claude_hooks.add({}, hook)["hooks"].items():
-            settings.setdefault("hooks", {}).setdefault(event, []).extend(groups)
+            if event in claude_hooks.EVENTS:  # it knew no newer ones
+                settings.setdefault("hooks", {}).setdefault(event, []).extend(groups)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8") as fh:
             fh.write(json.dumps(settings, indent=2) + "\n")

@@ -302,6 +302,9 @@ def map_event(payload):
         return None
     if name == "Stop":
         return None if sub else ("turn_complete", {})
+    if name == "Interrupt":
+        # Esc, or No to an approval. The tool that ran or waited reports nothing more.
+        return "turn_interrupted", {}
     if name == "StopFailure":
         err = payload.get("error") or payload.get("error_type") or payload.get("reason") or "unknown"
         if isinstance(err, dict):

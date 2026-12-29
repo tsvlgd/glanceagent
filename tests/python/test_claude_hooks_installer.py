@@ -26,12 +26,29 @@ USER = {
 class InstallerTests(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
+        self.claude(None)
         self.path = os.path.join(self.dir.name, "settings.json")
         with open(self.path, "w") as fh:
             json.dump(USER, fh)
 
     def tearDown(self):
         self.dir.cleanup()
+
+    def claude(self, version):
+        """Pretend this version of Claude Code is installed."""
+        patch = unittest.mock.patch.object(ch, "claude_version", return_value=version)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_newer_events_only_where_claude_code_knows_them(self):
+        for version, expected in ((None, False), ((2, 1, 334), False), ((2, 1, 335), True), (None, True), ((2, 1, 334), False)):
+            self.claude(version)
+            self.run_cli("install", self.path, "/x/glanceagent_hook.py")
+            found = ch.registered(json.load(open(self.path)))
+            self.assertEqual("Interrupt" in found, expected, version)
+            self.assertTrue(set(ch.EVENTS) <= set(found))
+        self.run_cli("uninstall", self.path)
+        self.assertEqual(json.load(open(self.path)), USER)
 
     def run_cli(self, *args):
         return ch.main(["claude_hooks.py", *args])

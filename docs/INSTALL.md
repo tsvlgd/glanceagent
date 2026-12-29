@@ -70,7 +70,7 @@ an [issue](https://github.com/tsvlgd/glanceagent/issues).
 | Where | What |
 | --- | --- |
 | `~/.local/share/gnome-shell/extensions/glanceagent@mehfooj.dev` | The extension |
-| `~/.claude/settings.json` | 11 hook entries. Your own hooks stay, and a backup is saved beside the file first |
+| `~/.claude/settings.json` | 11 hook entries, or 12 with Claude Code 2.1.335 or newer. Your own hooks stay, and a backup is saved beside the file first |
 | `~/.config/opencode/plugins/glanceagent.js` | The OpenCode plugin |
 | `~/.local/share/glanceagent` | The Claude Code hook and a copy of these tools |
 | `~/.local/bin/glanceagent` | The command |
