@@ -420,14 +420,25 @@ for pid in filter(str.isdigit, os.listdir("/proc")):
         pass
 A, B = os.path.join(WORK, "a"), os.path.join(WORK, "b")
 one = client_in(A)
-ctl("timing", "60", "2")
+ctl("timing", "60", "600")
 OA, OB = f"oa-{RUN}", f"ob-{RUN}"
 for i, cwd in enumerate(others):
     emit_oc(f"other{i}-{RUN}", "turn_complete", cwd)
 emit_oc(OA, "turn_complete", A)
 emit_oc(OB, "permission", B, detail="Approve: shell date", request="r1")
 check("L asks: shown at first", wait_for(lambda st: OB in opencode(st)), opencode(state()))
+# The logo follows the bar's own colour, at once and in both directions.
+def oc_logo(name):
+    return wait_for(lambda st: next((p for p in st["panel"] if p["provider"] == "opencode"), {}).get("logo") == name, 6)
+
+for bar, logo in (("#131313", "opencode-dark.svg"), ("#f4f5f8", "opencode.svg"), ("#131313", "opencode-dark.svg")):
+    ctl("bar", bar)
+    check(f"L bar {bar}: the logo that can be seen on it", oc_logo(logo), state()["panel"])
+check("L Claude Code: one logo for every bar", panel(state())["logo"] == "claude-code.svg", panel(state()))
+ctl("timing", "60", "2")
 check("L no window shows it: set aside", wait_for(lambda st: OB not in opencode(st) and OA in opencode(st), 20), opencode(state()))
+check("L done, on a dark bar: the usual logo on the light pill", oc_logo("opencode.svg"), state()["panel"])
+ctl("bar")
 two = client_in(B)
 check("L its window is back: asks again", wait_for(lambda st: OB in opencode(st), 20), opencode(state()))
 elsewhere = client_in(os.path.join(WORK, "c"))

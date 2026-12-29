@@ -1,0 +1,8 @@
+<!-- OpenCode logo for dark backgrounds, from opencode.ai/brand. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-60 -30 360 360" fill="none">
+  <title>opencode</title>
+  <!-- opencode-logo-dark.svg, also in github.com/anomalyco/opencode (MIT License, Copyright (c) 2025 opencode).
+       Shapes and colours as published; the view box adds the margin of opencode.svg. -->
+  <path d="M180 240H60V120H180V240Z" fill="#4B4B4B"/>
+  <path d="M180 60H60V240H180V60ZM240 300H0V0H240V300Z" fill="#EEEEEE"/>
+</svg>

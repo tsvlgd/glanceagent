@@ -35,8 +35,8 @@ every adapter keeps. The events are listed in [EVENTS.md](EVENTS.md).
 ## Add one
 
 1. Write the adapter in `adapters/<agent>/`.
-2. Add one entry to `lib/providers.js`: name, icon, and how the agent titles its
-   terminal tab. Nothing in `lib/core` changes.
+2. Add one entry to `lib/providers.js`: name, icon, its own version for a dark top
+   bar if it needs one, and how the agent titles its terminal tab. Nothing in `lib/core` changes.
 3. Record a real session as a fixture and add the adapter to `ADAPTERS` in
    `tests/integration/conformance.test.js`. See below.
 4. Teach `scripts/install.sh`, `scripts/uninstall.sh` and `scripts/doctor.py`

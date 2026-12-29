@@ -98,13 +98,16 @@ export class TileMark {
 // The content of one top bar button: the logo over its state dot, the number
 // of sessions, a sign for a need and a pill around it all for a result.
 export class MarkedIcon {
-    // file: the logo as a Gio.File, or null for an agent without one.
-    constructor(file, {dot, count}) {
+    // logo: a Gio.File, or null for an agent without one. logoOnDark: its version
+    // for a dark bar, or null when the usual one is fine there.
+    constructor(logo, logoOnDark, {dot, count}) {
         this.mark = null;
-        this._file = file;
+        this._file = logo;
+        this._fileOnDark = logoOnDark;
+        this._dark = false;
         this._dot = dot;
         this._count = count;
-        this._plain = file ? Gio.FileIcon.new(file) : new Gio.ThemedIcon({name: 'utilities-terminal-symbolic'});
+        this._plain = logo ? Gio.FileIcon.new(logo) : new Gio.ThemedIcon({name: 'utilities-terminal-symbolic'});
         this._gaps = new Map();
         this._logo = new St.Icon({gicon: this._plain, fallback_gicon: this._plain, style_class: 'aimon-panel-icon', icon_size: LOGO});
         this._sign = new Sign(SIGN, OUT, signSvg);
@@ -140,6 +143,18 @@ export class MarkedIcon {
         return {sign: this._sign.actor.visible, pill: this._pill.actor.visible, dot: this._dot.opacity > 0};
     }
 
+    // The logo file in use (test harness only).
+    get logo() {
+        return this._current()?.get_basename() ?? null;
+    }
+
+    setDarkBar(dark) {
+        if (dark === this._dark)
+            return;
+        this._dark = dark;
+        this._showLogo();
+    }
+
     set(mark, {animate}) {
         if (mark === this.mark)
             return;
@@ -147,7 +162,7 @@ export class MarkedIcon {
         const wasDone = this.mark === 'done';
         this.mark = mark;
         const sign = done ? null : mark;
-        this._logo.gicon = sign ? this._logoFor(sign) : this._plain;
+        this._showLogo();
         this._sign.show(sign, animate);
         // The dot keeps its place, so nothing moves when a sign comes or goes.
         this._dot.opacity = mark ? 0 : 255;
@@ -177,20 +192,32 @@ export class MarkedIcon {
         }
     }
 
-    _logoFor(sign) {
-        if (!this._file)
-            return this._plain;
-        if (!this._gaps.has(sign)) {
-            let icon = this._plain;
+    // The done pill is light on every bar, so the usual logo belongs on it.
+    _current() {
+        return this._dark && this.mark !== 'done' && this._fileOnDark ? this._fileOnDark : this._file;
+    }
+
+    _showLogo() {
+        const file = this._current();
+        if (!file)
+            return; // the themed icon follows the text colour
+        const sign = this.mark === 'done' ? null : this.mark;
+        this._logo.gicon = sign ? this._withGap(file, sign) : Gio.FileIcon.new(file);
+    }
+
+    _withGap(file, sign) {
+        const key = `${file.get_basename()} ${sign}`;
+        if (!this._gaps.has(key)) {
+            let icon = Gio.FileIcon.new(file);
             try {
-                const [, bytes] = this._file.load_contents(null);
+                const [, bytes] = file.load_contents(null);
                 icon = image(logoWithGap(new TextDecoder().decode(bytes), sign, {size: LOGO, x: LOGO - SIGN + OUT, y: -OUT}));
             } catch (e) {
-                console.warn(`GlanceAgent: cannot read ${this._file.get_path()}: ${e.message}`);
+                console.warn(`GlanceAgent: cannot read ${file.get_path()}: ${e.message}`);
             }
-            this._gaps.set(sign, icon);
+            this._gaps.set(key, icon);
         }
-        return this._gaps.get(sign);
+        return this._gaps.get(key);
     }
 
     // Before the actors go: a running animation must not end on a dead one.
