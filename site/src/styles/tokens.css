@@ -2,6 +2,14 @@
    page, the demo island and the social images. State colours mirror the
    extension's stylesheet.css. */
 
+/* The system font shown until Inter arrives, set to Inter's own width and
+   height, so no line breaks differently when it does. */
+@font-face {
+  font-family: "Inter Fallback";
+  src: local("Arial"), local("Liberation Sans");
+  size-adjust: 107.12%; ascent-override: 90.44%; descent-override: 22.52%; line-gap-override: 0%;
+}
+
 :root {
   color-scheme: light;
 
@@ -55,7 +63,7 @@
   --completed-ink: #3a5a96;
   --error-ink: #9c3b35;
 
-  --sans: "Inter Variable", "Adwaita Sans", Cantarell, system-ui, sans-serif;
+  --sans: "Inter Variable", "Inter Fallback", "Adwaita Sans", Cantarell, system-ui, sans-serif;
   --mono: "JetBrains Mono Variable", "Adwaita Mono", ui-monospace, "DejaVu Sans Mono", monospace;
 
   --step--1: 0.875rem;
@@ -65,7 +73,7 @@
   --step-3: clamp(2.5rem, 1rem + 5vw, 5.5rem);
 
   --gutter: clamp(16px, 4vw, 40px);
-  --max: 1224px;
+  --max: clamp(1224px, 72vw, 1440px);
   --radius-card: 20px;
   --radius-tile: 13px;
   --radius-control: 12px;

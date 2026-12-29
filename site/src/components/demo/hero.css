@@ -1,10 +1,21 @@
 /* The hero's framing, on top of demo.css (which holds the product's own
-   look: top bar, tiles, terminal, card). Fade crop: the desktop is the shot.
-   It sits on the page with no plate behind it, its top and sides whole, and
-   dissolves into the page over its last third, where only wallpaper is. */
+   look: top bar, tiles, terminal, card). The desktop is the shot: as wide as
+   the page's column, always at its real size, never scaled down. Where things
+   sit is decided here by the width of the column alone, so the page built on
+   the server already has the right layout and nothing moves when the demo
+   comes alive. Three desktops: a phone column, a half screen, a full one.
+   HeroLive.tsx uses the same first step (PHONE_REM). */
+
+.hl-host { container: hl / inline-size; }
 
 .hl {
+  --desk-h: 33rem;
+  --fade: 93%;
+  /* The stage sets these from script; the column decides instead. */
+  &.ss-fit { max-width: none !important; height: var(--desk-h) !important; }
   & .ss-stage {
+    width: 100% !important;
+    height: 100% !important;
     overflow: hidden;
     font-family: var(--sans);
     font-size: 0.875rem;
@@ -14,50 +25,92 @@
 
   .ga-desk {
     position: absolute;
+    inset: 0;
     overflow: hidden;
     isolation: isolate;
-    border-radius: 20px 20px 0 0;
-    /* A cool, quiet wallpaper; the page's own light shows through its foot. */
+    border-radius: 1rem 1rem 0 0;
+    /* The wallpaper picks up the page's own violet, blue and amber. */
     background:
-      radial-gradient(120% 90% at 85% 0%, #dfe6f3 0%, transparent 60%),
-      radial-gradient(90% 80% at 0% 30%, #d6dcea 0%, transparent 70%),
-      #cdd5e2;
-    -webkit-mask-image: linear-gradient(to bottom, #000 80%, transparent 100%);
-    mask-image: linear-gradient(to bottom, #000 80%, transparent 100%);
-    box-shadow: inset 0 0 0 1px rgba(24, 30, 42, 0.06);
-  }
-  & .ss-stage[data-layout="compact"] .ga-desk {
-    border-radius: 16px 16px 0 0;
-    -webkit-mask-image: linear-gradient(to bottom, #000 87%, transparent 100%);
-    mask-image: linear-gradient(to bottom, #000 87%, transparent 100%);
+      radial-gradient(70% 90% at 100% 0%, #f1dccb 0%, transparent 70%),
+      radial-gradient(80% 110% at 0% 0%, #cfc9ee 0%, transparent 72%),
+      radial-gradient(90% 90% at 60% 100%, #b9cdee 0%, transparent 75%),
+      #cfd6e8;
+    -webkit-mask-image: linear-gradient(to bottom, #000 var(--fade), transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 var(--fade), transparent 100%);
+    box-shadow: inset 0 0 0 1px rgba(24, 30, 42, 0.07);
   }
 
-  /* Positions come from the design (inline); these only undo demo.css's
-     page-width rules, which do not apply inside a scaled stage. */
-  .ga-win { right: auto; bottom: auto; }
-  .ga-tile { position: absolute; }
-  .hl-rest { position: absolute; width: 1px; height: 1px; pointer-events: none; }
+  /* Phone column: tiles above, the terminal across the lower half. */
+  .ga-win { left: 0.625rem; right: 0.625rem; top: 11.25rem; height: 19.75rem; }
+  .ga-tile-0 { left: 13%; top: 5.75rem; }
+  .ga-tile-1 { right: 18%; top: 7rem; }
+  .hl-rest { position: absolute; width: 1px; height: 1px; pointer-events: none; left: 64%; top: 10.25rem; }
+  .ga-bar { grid-template-columns: 1fr auto; padding: 0 0.375rem; }
+  .ga-clock, .ga-tray, .ga-tab-agent { display: none; }
 
-  .ga-toast { transform: translateX(-50%); width: max-content; max-width: 380px; }
-  & .ss-stage[data-layout="compact"] .ga-toast { max-width: 326px; }
+  .ga-toast { width: max-content; max-width: calc(100% - 1.25rem); }
   .ga-notch { z-index: 9; }
-  .ga-tabs { padding-top: 8px; }
-  .ga-card { width: auto; }
+  .ga-tabs { padding-top: 0.5rem; }
+}
 
-  /* The phone design: no clock or tray, the icons stay whole. */
-  & .ss-stage[data-layout="compact"] .ga-clock,
-  & .ss-stage[data-layout="compact"] .ga-tray { display: none; }
-  & .ss-stage[data-layout="compact"] .ga-bar { grid-template-columns: 1fr auto; }
-  & .ss-stage[data-layout="compact"] .ga-tab-agent { display: none; }
-  & .ss-stage[data-layout="wide"] .ga-clock { display: inline; }
-  & .ss-stage[data-layout="wide"] .ga-tray { display: flex; }
-  & .ss-stage[data-layout="wide"] .ga-bar { grid-template-columns: 1fr auto 1fr; }
-  & .ss-stage[data-layout="wide"] .ga-tab-agent { display: inline; }
+@container hl (min-width: 37.5rem) {
+  .hl {
+    --desk-h: 28rem;
+    --fade: 90%;
+    .ga-desk { border-radius: 1.25rem 1.25rem 0 0; }
+    .ga-win { left: 1.5rem; right: auto; top: 5rem; width: 58%; height: 19.75rem; }
+    .ga-tile-0 { left: 70%; top: 7rem; }
+    .ga-tile-1 { left: 82%; right: auto; top: 13.5rem; }
+    .hl-rest { left: 76%; top: 20rem; }
+    .ga-bar { grid-template-columns: 1fr auto 1fr; padding: 0 0.625rem; }
+    .ga-clock { display: inline; }
+    .ga-tray { display: flex; }
+    .ga-toast { max-width: 23.75rem; }
+  }
+}
+@container hl (min-width: 53rem) {
+  .hl {
+    .ga-win { left: 4%; width: 54%; max-width: 45rem; }
+    .ga-tab-agent { display: inline; }
+  }
 }
 
 /* Controls under the shot: the visitor's own steering wheel, as wide as
    the desktop and in the page's light glass rather than solid plates. */
-.hl-host { max-width: 1180px; margin-inline: auto; }
-.hl-host .ga-controls { margin: 4px 20px 0; }
+.hl-host .ga-controls { margin-top: 0.25rem; }
 .hl-host .ga-row { background: var(--glass); box-shadow: var(--glass-shadow); }
-.hl-host .ga-tour { font-size: 0.875rem; }
+.hl-host .ga-tour { font-size: 0.875rem; flex-wrap: nowrap; }
+.hl-host .ga-tour .ga-btn { flex: none; }
+.ga-row-actions .ga-btn { min-height: 2.5rem; }
+
+/* A small phone: the project and its age get the full width under the name. */
+@container hl (max-width: 20.5rem) {
+  .ga-card-head { display: grid; grid-template-columns: auto 1fr auto; gap: 0 0.625rem; }
+  .ga-card-tile { grid-row: 1 / 3; }
+  .ga-card-title { display: contents; }
+  .ga-card-title small { grid-column: 2 / -1; grid-row: 2; }
+}
+
+/* Very large text in a small window: things stack instead of running out. */
+@container hl (max-width: 16rem) {
+  .hl-host .ga-tour, .hl-host .ga-row-name { flex-wrap: wrap; min-width: 0; }
+  .hl .ga-card-title small { white-space: normal; }
+  .hl .ga-chip { grid-column: 2; grid-row: 3; justify-self: start; margin: 0.25rem 0 0; }
+  .hl .ga-card-actions { grid-template-columns: 1fr; }
+}
+
+/* A narrow column: two actions, then three, so none is left on its own. */
+@container hl (max-width: 37.49rem) {
+  .ga-row-actions { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); width: 100%; }
+  .ga-row-actions .ga-btn { grid-column: span 2; padding-inline: 0.25rem; }
+  .ga-row-actions .ga-btn:nth-child(-n + 2) { grid-column: span 3; white-space: normal; }
+}
+
+/* A finger needs 44px. The bar keeps its real height; the icons' touch area
+   grows below it. */
+@media (pointer: coarse) {
+  .ga-btn, .ga-row-actions .ga-btn, .ga-card-actions .ga-btn, .ga-prompt .ga-btn, .ga-prompt input, .ga-tab { min-height: 2.75rem; }
+  .ga-bar-right { gap: 0.5rem; }
+  .ga-pi::after { content: ""; position: absolute; inset: -2px -0.25rem -0.75rem; }
+  .ga-win-btn::after { content: ""; position: absolute; inset: -0.4375rem -0.5rem -0.8125rem -0.75rem; }
+}
