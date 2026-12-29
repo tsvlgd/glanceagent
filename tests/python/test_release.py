@@ -73,7 +73,7 @@ class ReleaseTests(unittest.TestCase):
 
     def test_holds_only_what_a_user_needs(self):
         names = "\n".join(self.names)
-        for wanted in ("/glanceagent", "/INSTALL.md", "/LICENSE", "/glanceagent_hook.py", "/moved_hook.py", "/gschemas.compiled", "/metadata.json"):
+        for wanted in ("/glanceagent", "/INSTALL.md", "/LICENSE", "/NOTICES.txt", "/glanceagent_hook.py", "/moved_hook.py", "/gschemas.compiled", "/metadata.json"):
             self.assertIn(wanted, names)
         for unwanted in ("devcontrol", "tests/", "docs/", ".git", "__pycache__"):
             self.assertNotIn(unwanted, names)
@@ -86,6 +86,7 @@ class ReleaseTests(unittest.TestCase):
         # The container check proves the archive's copy loads; this makes the zip the same.
         self.assertEqual(changed(tree(os.path.join(self.release, "extension", UUID)), in_zip), [])
         self.assertIn("extension.js", names)
+        self.assertIn("NOTICES.txt", names)
         self.assertNotIn("lib/devcontrol.js", names)
         self.assertEqual(meta["uuid"], UUID)
         self.assertRegex(meta["version-name"], r"^[A-Za-z0-9 .]{1,16}$")
