@@ -336,7 +336,7 @@ def map_event(payload):
         return "tool_end", {"tool": tool}
     if name == "PostToolUseFailure":
         if payload.get("is_interrupt"):
-            return "turn_interrupted", {}
+            return ("permission_resolved" if sub else "turn_interrupted"), {}
         return "tool_error", {"tool": tool, "detail": f"{tool} failed: {first_line(str(payload.get('error', '')), 80)}"}
     if name == "PermissionRequest":
         return "permission", {"tool": tool, "detail": f"Approve: {describe_approval(tool, tool_input)}"}

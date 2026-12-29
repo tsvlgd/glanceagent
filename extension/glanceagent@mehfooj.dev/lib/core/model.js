@@ -120,7 +120,7 @@ export function parseEvent(obj) {
         // The tool call or prompt this is about, when the agent names it.
         request: typeof obj.request === 'string' ? obj.request.slice(0, 64) : '',
         // Which subagents still run at the end of a turn, when the agent says so.
-        running: Array.isArray(obj.running) ? obj.running.filter(a => typeof a === 'string').slice(0, 32) : null,
+        running: Array.isArray(obj.running) && obj.running.every(a => typeof a === 'string') ? obj.running.slice(0, 32) : null,
         // A reminder about something that already waits, with a vaguer text.
         notice: obj.notice === true,
         term: sanitizeTerm(obj.term),
@@ -166,9 +166,11 @@ export function newSession(event) {
         // names it, by request: neither a parallel subagent nor a parallel
         // tool call can clear a prompt that is not its own.
         pending: {},
-        // What the main agent shows since its turn ended, {state, detail, news};
+        // What the main agent shows since its turn ended, {state, detail, seen, news};
         // null while it works. Its subagents may go on, but only their questions show.
         done: null,
+        // Whether this session has reported the end of a subagent or listed those that run.
+        tracked: false,
         activeTools: 0,
         lastError: '',
         endReason: '',
@@ -219,11 +221,11 @@ function resolvePending(s, event, ts) {
         setState(s, s.done.state, ts);
         s.waitingKind = null;
         s.detail = s.done.detail;
-        s.acknowledged = !s.done.news;
+        s.acknowledged = s.done.seen;
     } else if (left.length === 0) {
         setState(s, State.WORKING, ts);
         s.waitingKind = null;
-        s.detail = s.activeTools > 0 ? s.detail : 'Generating response';
+        s.detail = s.activeTools > 0 ? 'Working' : 'Generating response';
     } else {
         s.waitingKind = left[0].kind;
         s.detail = left[0].detail;
@@ -261,7 +263,8 @@ function endTurn(s, state, detail, event, news = false) {
             open[key] = {...p, unsure: !sure};
     }
     s.turnBoundaryTs = event.ts;
-    s.done = {state, detail, news};
+    s.tracked ||= Boolean(event.running);
+    s.done = {state, detail, seen: false, news};
     clearTurn(s);
     if (!keepSubagentPrompts(s, open, event.ts)) {
         setState(s, state, event.ts);
@@ -323,7 +326,8 @@ export function reduceSession(prev, event) {
         break;
 
     case Kind.PROMPT: {
-        const open = Object.fromEntries(Object.entries(s.pending).filter(([, p]) => !p.unsure));
+        // Unless subagents are tracked, a refusal may go unreported: the question ends here.
+        const open = Object.fromEntries(Object.entries(s.pending).filter(([key, p]) => key.includes('|') || (s.tracked && !p.unsure)));
         s.turnStartedAt = event.ts;
         s.done = null;
         clearTurn(s);
@@ -393,7 +397,7 @@ export function reduceSession(prev, event) {
         if (!event.agent && !event.notice)
             s.done = null;
         else if (s.done && s.state !== State.WAITING)
-            s.done = {state: s.state, detail: s.detail, news: false};
+            s.done = {state: s.state, detail: s.detail, seen: Boolean(s.acknowledged), news: false};
         setState(s, State.WAITING, event.ts);
         s.waitingKind = event.kind === Kind.PERMISSION ? 'approval' : 'input';
         s.detail = event.detail || (s.waitingKind === 'approval' ? 'Approval required' : 'Waiting for input');
@@ -407,6 +411,7 @@ export function reduceSession(prev, event) {
         break;
 
     case Kind.PERMISSION_RESOLVED:
+        s.tracked ||= Boolean(event.agent && !event.request);
         resolvePending(s, event, event.ts);
         break;
 
@@ -449,14 +454,14 @@ export function reduceSession(prev, event) {
         setState(s, State.ENDED, event.ts);
         s.endReason = event.reason || 'exit';
         s.unexpectedEnd = false;
-        s.activeTools = 0;
+        clearTurn(s);
         break;
 
     case Kind.PROCESS_GONE:
         setState(s, State.ENDED, event.ts);
         s.endReason = 'terminated';
         s.unexpectedEnd = true;
-        s.activeTools = 0;
+        clearTurn(s);
         pushRecent(s, event.ts, 'Session ended unexpectedly', 'error');
         break;
     }

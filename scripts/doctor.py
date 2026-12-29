@@ -343,7 +343,7 @@ def check_claude(report):
     if not connected:
         return broken("Claude Code is not connected: its settings do not mention the hook.")
     if claude_hooks.unknown_events(settings):
-        return broken("Claude Code is older than its GlanceAgent entries, so it may ask about them when it starts.",
+        return broken("Claude Code is older than its GlanceAgent entries. Some of them do not fit this version.",
                       f"Update Claude Code, or fit the entries to this version: {CMD} install --claude")
     missing = [e for e in wanted if e not in registered]
     if any(e in claude_hooks.EVENTS for e in missing):

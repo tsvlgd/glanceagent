@@ -20,7 +20,7 @@ Every adapter appends one JSON object per line to
 | `reason` | string | For `session_start` (`startup`, `resume`, `clear`) and `session_end`. `resume` and `clear` say that the process turned to this session, so another one in the same `pid` ends once it is silent. If that `pid` was only a guess, a quiet session can leave the card this way until its next event. |
 | `agent` | string | Which agent inside the session: a Claude `agent_id` or an OpenCode child session id, at most 64 characters. Pending approvals are tracked per agent. Empty means the main agent. |
 | `request` | string | Optional, at most 64 characters: the tool call or prompt an event is about. OpenCode sends it, Claude Code does not. An event with a `request` settles only that prompt, so one answer cannot clear another one that still waits. Without it, any later event of the same agent settles all of its prompts. |
-| `running` | list | Optional, on `turn_complete` and `turn_error`: ids of the subagents that still run, as in `agent`. An approval of a subagent outlives the turn of the main agent. Claude Code does not always report a refusal, so without its answer such an approval ends when this list is empty, and at the next prompt when the subagent is not in it. |
+| `running` | list | Optional, on `turn_complete` and `turn_error`: ids of the subagents that still run, as in `agent`. An approval of a subagent outlives the turn of the main agent. Claude Code does not always report a refusal, so without its answer such an approval ends when this list is empty, and at the next prompt when the subagent is not in it. A list that holds anything but strings counts as missing. |
 | `notice` | bool | Optional. The event only reminds of something that waits, with a vaguer text. It is used when nothing else waits and never replaces the text of a question or approval. |
 | `term` | object | Optional terminal identity: `screen`, `service`, `program`, `window`. |
 | `adapter` | string | Only on `session_start`: the release the adapter comes from, for example `0.2.0`, or `source` for a copy from a git checkout. The extension ignores it; `glanceagent doctor` reads it. |
@@ -87,7 +87,9 @@ Only the main agent has a state. What a subagent does after the main turn ended
 changes nothing and alerts nobody. The one exception is an approval or question of
 a subagent: it shows as its session asking, through `turn_complete`, `turn_error`
 and the next `prompt`, until it is settled or the session ends. Then the main agent
-shows again as it was. When `turn_interrupted` ends a turn, it ends these too.
+shows again as it was, and a result that was not seen yet still counts as new. Until
+a session has listed its running subagents or reported the end of one, the next
+`prompt` ends such an approval, because a refusal may not be reported. When `turn_interrupted` ends a turn, it ends these too.
 
 ## Privacy
 

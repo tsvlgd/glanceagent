@@ -49,6 +49,10 @@ class MapEventTests(unittest.TestCase):
         ended = hook.build_event(p("SubagentStop", agent_id="a1"))
         self.assertEqual((ended["kind"], ended["agent"]), ("permission_resolved", "a1"))
 
+    def test_interrupting_a_tool_of_a_subagent_says_nothing_about_the_main_agent(self):
+        failed = hook.build_event(p("PostToolUseFailure", tool_name="Bash", error="x", is_interrupt=True, agent_id="a1"))
+        self.assertEqual((failed["kind"], failed["agent"]), ("permission_resolved", "a1"))
+
     def test_a_finished_turn_names_the_subagents_that_still_run(self):
         def running(**kw):
             return hook.build_event(p("Stop", **kw)).get("running")
@@ -56,6 +60,7 @@ class MapEventTests(unittest.TestCase):
         self.assertEqual(running(background_tasks=[task, {"id": "b2", "type": "shell"}]), ["a1"])
         self.assertEqual(running(background_tasks=[{"id": "w1", "type": "workflow"}]), ["w1"], "its agents may have other ids")
         self.assertEqual(running(background_tasks=[]), [])
+        self.assertEqual(hook.build_event(p("StopFailure", error="overloaded", background_tasks=[task]))["running"], ["a1"])
         for unknown in ({}, {"background_tasks": None}, {"background_tasks": ["x"]}):
             self.assertIsNone(running(**unknown))
 
