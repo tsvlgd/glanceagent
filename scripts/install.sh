@@ -150,6 +150,10 @@ retire_old_names() {
   run rm -f "$OLD_DATA_DIR/claude-settings"
   if there "$OLD_DATA_DIR/aimon_hook.py"; then
     has_stand_in && return 0
+    if [ "${#CLAUDE_FILES[@]}" -eq 0 ] && [ ! -f "$DATA_DIR/glanceagent_hook.py" ]; then
+      echo "Kept the earlier Claude Code hook. Do you still use it? Move it with: glanceagent install --claude"
+      return 0  # nothing to pass events on to
+    fi
     run cp "$ROOT/adapters/claude-code/moved_hook.py" "$new"
     run mv -f "$new" "$OLD_DATA_DIR/aimon_hook.py"
     echo "Claude Code sessions that are open now keep working. For them a small file stays: $OLD_DATA_DIR/aimon_hook.py"

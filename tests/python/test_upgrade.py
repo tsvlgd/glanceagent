@@ -136,6 +136,42 @@ class UpgradeTests(unittest.TestCase):
         self.assertFalse(os.path.islink(self.pc.path("run", "glanceagent")))
         self.assertIn("claude-code--open.jsonl", os.listdir(self.pc.spool))
 
+    def test_no_stand_in_without_the_new_hook(self):
+        self.old_install()
+        self.pc.write_json(self.settings, USER_SETTINGS)  # only a folder nobody recorded may name the hook
+        with open(self.old_hook) as fh:
+            before = fh.read()
+        for args in (("--opencode", "--dry-run"), ("--opencode",)):
+            out = self.install(*args).stdout
+            self.assertIn("glanceagent install --claude", out)
+            self.assertNotIn("keep working", out)
+            with open(self.old_hook) as fh:
+                self.assertEqual(fh.read(), before)
+        self.assertFalse(os.path.exists(self.pc.hook))
+        self.assertEqual(self.hook(self.unguarded).returncode, 0)
+        self.install("--claude")
+        self.assertEqual(self.old_named(), self.stand_in)
+        with open(self.old_hook) as fh:
+            self.assertIn("Stand in for the hook", fh.read())
+
+    def test_uninstall_keeps_the_users_files_in_our_folders(self):
+        self.old_install()
+        self.install()
+        new_data = os.path.dirname(self.pc.hook)
+        notes = [os.path.join(d, "my notes.txt") for d in (self.old_data, new_data)]
+        for path in notes:
+            self.write(path, "mine")
+        self.assertIn("rm -rf", self.pc.run("uninstall", "--dry-run").stdout)
+        self.assertTrue(os.path.exists(self.pc.hook))
+        r = self.pc.run("uninstall")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        for path in notes:
+            self.assertEqual(os.listdir(os.path.dirname(path)), ["my notes.txt"])
+            self.assertIn(f"Kept {os.path.dirname(path)}: it holds files that are not ours.", r.stdout)
+            os.unlink(path)
+        self.assertEqual(self.pc.run("uninstall").returncode, 0)
+        self.assertFalse(os.path.exists(self.old_data) or os.path.exists(new_data))
+
     def test_the_stand_in_is_silent_and_never_fails(self):
         self.old_install()
         self.install()

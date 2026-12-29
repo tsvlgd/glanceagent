@@ -13,7 +13,7 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 UUID = "glanceagent@mehfooj.dev"
 
-BASIC_TOOLS = ("bash sh env readlink dirname basename sed grep cat sort id cp rm mv ln mkdir install tr head "
+BASIC_TOOLS = ("bash sh env readlink dirname basename sed grep cat sort id cp rm rmdir mv ln mkdir install tr head "
                "timeout touch chmod python3").split()
 
 GSETTINGS = r"""#!/bin/bash
