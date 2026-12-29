@@ -8,7 +8,7 @@ import GLib from 'gi://GLib';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import {markFor, motionFor} from '../core/attention.js';
+import {markFor, markedSession, motionFor} from '../core/attention.js';
 import {State, STATE_LABEL} from '../core/model.js';
 import {isParked} from '../core/roaming.js';
 import {fitInside, monitorAt} from '../core/screens.js';
@@ -41,25 +41,24 @@ const SEEK_EVERY_S = [9, 18];
 const SEEK_FOR_S = 6;
 
 
-const MARK_STATE = {approval: State.WAITING, question: State.WAITING, error: State.ERROR, done: State.COMPLETED};
+// The session the hover label speaks of: the one the mark is about, else the main one.
+const shownSession = agg => markedSession(agg) ?? agg.primary;
 
-// The state the hover label speaks of: what the mark shows, else the main one.
 export function shownState(agg) {
-    return MARK_STATE[markFor(agg)] ?? agg.state;
+    return shownSession(agg).state;
 }
 
 // Short hover phrase for a provider aggregate. It says in words what the mark
 // on the icon shows.
 export function hoverPhrase(agg) {
-    const s = agg.primary;
-    const mark = markFor(agg);
+    const s = shownSession(agg);
     let phrase;
-    switch (shownState(agg)) {
+    switch (s.state) {
     case State.WORKING:
         phrase = s.activeTools > 0 ? 'Running tools' : 'Streaming…';
         break;
     case State.WAITING:
-        phrase = (mark ? mark === 'question' : s.waitingKind === 'input') ? 'Waiting for your input' : 'Needs your approval';
+        phrase = s.waitingKind === 'input' ? 'Waiting for your input' : 'Needs your approval';
         break;
     case State.COMPLETED:
         phrase = 'Completed';
@@ -68,7 +67,7 @@ export function hoverPhrase(agg) {
         phrase = 'Stopped with an error';
         break;
     default:
-        phrase = STATE_LABEL[agg.state] ?? '';
+        phrase = STATE_LABEL[s.state] ?? '';
     }
     const name = providerInfo(agg.provider).name;
     return agg.count > 1 ? `${name} · ${phrase} · ${agg.count} sessions` : `${name} · ${phrase}`;
@@ -230,7 +229,7 @@ class ProviderTile {
         this.count.text = agg.count > 1 ? String(agg.count) : '';
         this.count.visible = agg.count > 1;
         this._tipLabel.text = hoverPhrase(agg);
-        this.button.accessible_name = `${this._tipLabel.text}. ${agg.primary.detail || ''}`.trim();
+        this.button.accessible_name = `${this._tipLabel.text}. ${shownSession(agg).detail || ''}`.trim();
         this._syncTooltip();
         this._motion.set(animate ? motionFor(agg) : 'none', agg.attentionSince);
     }

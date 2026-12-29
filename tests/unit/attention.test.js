@@ -4,7 +4,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 
 import {SessionStore} from '../../extension/glanceagent@mehfooj.dev/lib/core/store.js';
-import {markFor, motionFor, nextReminder, REMIND_SECONDS} from '../../extension/glanceagent@mehfooj.dev/lib/core/attention.js';
+import {markFor, markedSession, motionFor, nextReminder, REMIND_SECONDS} from '../../extension/glanceagent@mehfooj.dev/lib/core/attention.js';
 
 const KEY = 'claude-code:s';
 function waiting(kind = 'permission') {
@@ -129,6 +129,19 @@ test('each need has its own mark; working and idle have none', () => {
         assert.equal(markOf([['a', 'prompt'], ['a', kind], ['a', 'prompt']]), null, `${kind} over`);
     }
     assert.equal(markOf([['a', 'session_start']]), null);
+});
+
+test('the marked session is the one the mark is about, not always the main one', () => {
+    const marked = (...args) => markedSession(groupOf(...args))?.id ?? null;
+    const doneWhileBusy = [['a', 'prompt'], ['a', 'turn_complete'], ['b', 'prompt']];
+    assert.equal(groupOf(doneWhileBusy).primary.id, 'b');
+    assert.equal(marked(doneWhileBusy), 'a');
+    assert.equal(marked(doneWhileBusy, ['a']), null);
+    // A seen approval stays the main one, but a new error is what the icon shows.
+    const seenApproval = [['a', 'prompt'], ['a', 'permission'], ['b', 'prompt'], ['b', 'turn_error']];
+    assert.equal(marked(seenApproval), 'a');
+    assert.equal(groupOf(seenApproval, ['a']).primary.id, 'a');
+    assert.equal(marked(seenApproval, ['a']), 'b');
 });
 
 test('among several sessions the most urgent unseen need is marked', () => {
