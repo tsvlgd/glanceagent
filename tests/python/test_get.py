@@ -18,7 +18,7 @@ from tests.python.helpers import ROOT, UUID, FakeComputer, changed
 
 SCRIPT = os.path.join(ROOT, "scripts", "get.sh")
 REPO = "/tsvlgd/glanceagent/releases"
-INSTALLER = '#!/bin/bash\nprintf "%s\\n" "$@" > "$HOME/args"\ndirname "$0" > "$HOME/where"\nexit "${INSTALLER_EXIT:-0}"\n'
+INSTALLER = '#!/bin/bash\nprintf "%s\\n" "$@" > "$HOME/args"\ndirname "$0" > "$HOME/where"\n[ -z "${INSTALLER_WAITS:-}" ] || sleep 30\nexit "${INSTALLER_EXIT:-0}"\n'
 TOOLS = "bash env id grep head cut wc sort tar gzip sha256sum mktemp mkdir rm cat dirname chmod python3".split()
 
 
@@ -146,23 +146,41 @@ class GetTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("no usable list of checksums", err)
 
-    def test_stopped_during_the_download_leaves_nothing(self):
-        self.release("latest/download", "0.2.0")
-        archive_page = f"{REPO}/latest/download/glanceagent-0.2.0.tar.gz"
-        self.pages[archive_page] = None  # hangs
+    def stop_when(self, reached, **env):
+        """Press Ctrl+C once reached() is true; returns what the script said."""
         p = subprocess.Popen(["bash", SCRIPT], stderr=subprocess.PIPE, stdout=subprocess.DEVNULL, start_new_session=True,
                              # Tests started in the background inherit an ignored Ctrl+C.
                              preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL), env={
-            "PATH": "/usr/bin:/bin", "HOME": self.home, "TMPDIR": self.tmp, "GLANCEAGENT_TEST_SERVER": self.address})
+            "PATH": "/usr/bin:/bin", "HOME": self.home, "TMPDIR": self.tmp, "GLANCEAGENT_TEST_SERVER": self.address, **env})
         end = time.time() + 20
-        while archive_page not in self.server.asked and time.time() < end:
+        while not reached() and time.time() < end:
             time.sleep(0.05)
         os.killpg(p.pid, signal.SIGINT)  # what Ctrl+C does
         err = p.communicate(timeout=20)[1].decode()
         self.assertNotEqual(p.returncode, 0)
-        self.assertIn("not installed", err)
         self.assertEqual(os.listdir(self.tmp), [])
+        return err
+
+    def test_stopped_during_the_download_leaves_nothing(self):
+        self.release("latest/download", "0.2.0")
+        archive_page = f"{REPO}/latest/download/glanceagent-0.2.0.tar.gz"
+        self.pages[archive_page] = None  # hangs
+        self.assertIn("not installed", self.stop_when(lambda: archive_page in self.server.asked))
         self.assertIsNone(self.installed())
+
+    def test_stopped_while_installing_says_to_run_it_again(self):
+        self.release("latest/download", "0.2.0")
+        err = self.stop_when(lambda: os.path.exists(os.path.join(self.home, "where")), INSTALLER_WAITS="1")
+        self.assertIn("Run the same command again", err)
+        self.assertNotIn("not installed", err)
+
+    def test_another_shell_is_told_to_use_bash(self):
+        if not shutil.which("dash"):
+            self.skipTest("no dash here")
+        with open(SCRIPT, "rb") as fh:
+            r = subprocess.run(["dash"], stdin=fh, capture_output=True, text=True, timeout=30, env={"PATH": "/usr/bin:/bin", "HOME": self.home})
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("with bash, not sh", r.stderr)
 
     def test_a_missing_tool_is_named(self):
         self.release("latest/download", "0.2.0")
