@@ -248,6 +248,9 @@ export default class AiActivityMonitorExtension extends Extension {
                     tile: rect(this._indicators.tileFor(g.provider).button),
                 })),
                 preview: previewState(),
+                // Everything remembered about sessions: 0 once all have ended.
+                remembered: [this._store.sessions, this._store.lastNotified, this._files, this._lastTs, this._identities, this._pruneTimers,
+                    this._clientPids, this._maybeClients, this._detachedSince].reduce((n, map) => n + map.size, 0),
                 animationsEnabled: St.Settings.get().enable_animations,
                 // 2: fully shown (messageTray.js State.SHOWN).
                 banner: Main.messageTray._notificationState === 2 ? Main.messageTray._notification?.title ?? null : null,

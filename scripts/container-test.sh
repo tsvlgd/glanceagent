@@ -31,6 +31,9 @@ if [ -n "${AIMON_RELEASE:-}" ]; then
   RELEASE=(-e AIMON_EXPECT_RELEASE=1 -v "$(realpath "$AIMON_RELEASE"):/release:ro"); WHAT="$(basename "${archives[0]}")"
 fi
 
+# AIMON_LONG_RUN=<minutes>: hours of use instead of the end to end check.
+[ -z "${AIMON_LONG_RUN:-}" ] || RELEASE+=(-e "AIMON_LONG_RUN=$AIMON_LONG_RUN")
+
 "$ROOT/scripts/cleanup-ci.sh" --guard
 
 # Remove the image however the run ends, Ctrl+C included: an interrupted run
