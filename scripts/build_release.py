@@ -34,11 +34,11 @@ from datetime import datetime, timezone
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UUID = "glanceagent@mehfooj.dev"
 EXT = f"extension/{UUID}"
+ADAPTERS = ("adapters/claude-code/glanceagent_hook.py", "adapters/opencode/glanceagent.js")
 # What ships. Everything else in the repository is for development.
 PATHS = [
     "glanceagent", "LICENSE", EXT,
-    "adapters/claude-code/glanceagent_hook.py", "adapters/claude-code/moved_hook.py",
-    "adapters/opencode/glanceagent.js",
+    *ADAPTERS, "adapters/claude-code/moved_hook.py",
     "scripts/install.sh", "scripts/uninstall.sh", "scripts/claude_hooks.py", "scripts/doctor.py",
     "scripts/session.py",
 ]
@@ -86,11 +86,18 @@ def compiled_schemas(files):
 
 
 def stamp(files, ver):
+    """Write the version into the extension, the hook and the plugin, so that doctor can compare them."""
     path = f"{EXT}/metadata.json"
     meta = json.loads(files[path][0])
     # GNOME shows version-name; the store allows letters, digits, spaces and dots, 16 at most.
     meta["version-name"] = re.sub(r"[^A-Za-z0-9.]+", " ", ver)[:16].strip()
     files[path] = (json.dumps(meta, indent=2).encode() + b"\n", False)
+    for path in ADAPTERS:
+        data, executable = files[path]
+        data, found = re.subn(rb"""^((?:const )?VERSION = )(["'])source\2""", rb"\g<1>\g<2>" + meta["version-name"].encode() + rb"\2", data, flags=re.M)
+        if found != 1:
+            sys.exit(f"{path} has no line for its version")
+        files[path] = (data, executable)
 
 
 def write_tar(path, files, top, when):

@@ -3,6 +3,7 @@ import json
 import os
 import shutil
 import subprocess
+import time
 import unittest
 
 from tests.python.helpers import ROOT, UUID, FakeComputer, changed
@@ -256,6 +257,123 @@ class DoctorTests(unittest.TestCase):
         self.opencode("1.2.15")
         self.assert_broken("opencode", "1.2.15 is too old")
         self.assertIn("needs version 2", self.pc.run("install").stdout)
+
+    # Versions. A source copy has none, so these tests write them in.
+    def replace(self, path, old, new):
+        with open(path) as fh:
+            text = fh.read()
+        self.assertEqual(text.count(old), 1, old)
+        with open(path, "w") as fh:
+            fh.write(text.replace(old, new))
+
+    def hook_is(self, version="source", schema=1):
+        self.replace(self.pc.hook, 'VERSION = "source"', f'VERSION = "{version}"')
+        self.replace(self.pc.hook, "SCHEMA_VERSION = 1\n", f"SCHEMA_VERSION = {schema}\n")
+
+    def plugin_is(self, version="source", schema=1):
+        path = self.pc.in_home(".config/opencode/plugins/glanceagent.js")
+        self.replace(path, "const VERSION = 'source'", f"const VERSION = '{version}'")
+        self.replace(path, "const SCHEMA_VERSION = 1;", f"const SCHEMA_VERSION = {schema};")
+
+    def extension_is(self, version=None, schema=1, folder=None):
+        folder = folder or self.pc.extension
+        if version:
+            path = os.path.join(folder, "metadata.json")
+            with open(path) as fh:
+                meta = json.load(fh)
+            self.pc.write_json(path, {**meta, "version-name": version})
+            if folder == self.pc.extension:
+                self.pc.extension_state(1, version=version)
+        self.replace(os.path.join(folder, "lib", "core", "model.js"), "SCHEMA_VERSION = 1;", f"SCHEMA_VERSION = {schema};")
+
+    def tools_are(self, version, schema=1):
+        self.extension_is(version, schema, self.pc.in_home(".local/share/glanceagent/app/extension", UUID))
+
+    def installed_doctor(self):
+        """The kept copy: it knows which version it can install."""
+        r = subprocess.run([self.pc.in_home(".local/bin/glanceagent"), "doctor", "--json"], env=self.pc.env, capture_output=True, text=True)
+        self.assertEqual(r.stderr, "")
+        data = json.loads(r.stdout)
+        return {c["id"]: c for c in data["checks"]}, data
+
+    def test_source_copies_are_not_compared(self):
+        self.opencode()
+        self.assertNotIn("versions", self.doctor()[0])
+        self.extension_is("0.2.0")
+        self.assertNotIn("versions", self.doctor()[0])
+
+    def test_names_the_older_part(self):
+        for extension, hook, text in (
+                ("0.10.0", "0.9.0", "The Claude Code hook (0.9.0) is older than the extension (0.10.0)."),
+                ("0.2.0 beta.2", "0.2.0", "The extension (0.2.0 beta.2) is older than the Claude Code hook (0.2.0)."),
+                ("0.2.0 beta.10", "0.2.0 beta.9", "The Claude Code hook (0.2.0 beta.9) is older than the extension (0.2.0 beta.10)."),
+                ("0.1.0 dev.aaaaaa", "0.2.0", "The extension (0.1.0 dev.aaaaaa) and the Claude Code hook (0.2.0) come from different builds.")):
+            with self.subTest(text):
+                self.setUp()
+                self.extension_is(extension)
+                self.hook_is(hook)
+                checks, data = self.doctor()
+                self.assertTrue(data["ok"], "it still works")
+                self.assertEqual((checks["versions"]["status"], checks["versions"]["text"]), ("update", text))
+                self.assertNotIn("No problem found", self.pc.run("doctor").stdout)
+
+    def test_same_version_is_fine(self):
+        self.opencode()
+        self.extension_is("0.2.0")
+        self.hook_is("0.2.0")
+        self.plugin_is("0.2.0")
+        self.assertEqual(self.doctor()[0]["versions"]["status"], "ok")
+
+    def test_two_older_parts_are_one_line(self):
+        self.opencode()
+        self.extension_is("0.2.0")
+        self.hook_is("0.1.0")
+        self.plugin_is("0.1.0")
+        checks, data = self.doctor()
+        self.assertEqual([c["id"] for c in data["checks"]].count("versions"), 1)
+        self.assertIn("The Claude Code hook (0.1.0) and the OpenCode plugin (0.1.0) are older", checks["versions"]["text"])
+
+    def test_says_when_reports_cannot_be_read(self):
+        self.hook_is(schema=2)
+        self.assert_broken("versions", "The extension is older than the Claude Code hook and cannot read its reports.")
+        self.setUp()
+        self.extension_is(schema=2)
+        self.assert_broken("versions", "The Claude Code hook is older than the extension, which cannot read its reports.")
+
+    def test_the_fix_is_one_that_helps(self):
+        # The kept tools are the older ones, as after an update of the extension alone.
+        self.extension_is("0.3.0", schema=2)
+        self.hook_is("0.2.0")
+        self.tools_are("0.2.0")
+        self.assertIn("Download the newest", self.installed_doctor()[0]["versions"]["fix"])
+        self.setUp()
+        self.extension_is("0.3.0", schema=2)
+        self.hook_is("0.2.0")
+        self.tools_are("0.3.0", schema=2)
+        self.assertIn("glanceagent install", self.installed_doctor()[0]["versions"]["fix"])
+        self.assertNotIn("Download", self.installed_doctor()[0]["versions"]["fix"])
+
+    def test_opencode_still_runs_the_plugin_from_before_an_update(self):
+        self.opencode()
+        self.extension_is("0.2.0")
+        self.hook_is("0.2.0")
+        self.plugin_is("0.2.0")
+        self.pc.process(300, "opencode", age=60)
+
+        def reported(**row):
+            self.pc.report("opencode", json.dumps({"v": 1, "ts": time.time(), "kind": "session_start", "pid": 300, **row}) + "\n")
+            return self.doctor()[0].get("opencode-running")
+
+        self.assertIsNone(reported(adapter="0.2.0"))
+        self.assertIsNone(reported(adapter="0.1.0", pid=301), "its writer is gone")
+        self.assertIsNone(reported(adapter="0.1.0", ts=time.time() - 3600), "written before this process started")
+        for row in ({"adapter": "0.1.0"}, {}):
+            found = reported(**row)
+            self.assertEqual(found["status"], "update")
+            self.assertIn("Restart OpenCode", found["fix"])
+        found = reported(adapter="0.1.0", v=0)
+        self.assertEqual(found["status"], "broken")
+        self.assertIn("cannot read its reports", found["text"])
 
     def test_without_python(self):
         r = self.pc.run("doctor", PATH=self.pc.without("python3"))

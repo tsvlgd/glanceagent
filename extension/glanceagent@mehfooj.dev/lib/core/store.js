@@ -1,7 +1,7 @@
 // Session store: owns all session records and turns raw spool lines into
 // state transitions. Pure (no GObject), so Node tests can drive it.
 
-import {parseEvent, reduceSession, decaySession, aggregateProvider, sessionKey, Kind, State} from './model.js';
+import {parseEvent, versionMismatch, reduceSession, decaySession, aggregateProvider, sessionKey, Kind, State} from './model.js';
 import {decideNotification, DEFAULT_POLICY} from './policy.js';
 import {isReminderDue} from './attention.js';
 
@@ -12,11 +12,13 @@ export class SessionStore {
         this.holdSeconds = holdSeconds;
         this.lastNotified = new Map();
         this.rejected = 0;
+        this.mismatch = null; // set while the last line had another schema version
     }
 
     // Apply one raw line (string). Returns {session, prev, notify} or null.
     ingestLine(line, {replaying = false, now = Date.now() / 1000} = {}) {
         let obj;
+        this.mismatch = null;
         try {
             obj = JSON.parse(line);
         } catch {
@@ -26,6 +28,7 @@ export class SessionStore {
         const event = parseEvent(obj);
         if (!event) {
             this.rejected++;
+            this.mismatch = versionMismatch(obj);
             return null;
         }
         return this.apply(event, {replaying, now});

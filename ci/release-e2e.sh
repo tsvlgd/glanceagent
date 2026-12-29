@@ -139,6 +139,7 @@ say "GNOME loads the installed extension"
 doctor_says running ok
 doctor_says claude ok
 doctor_says opencode ok
+doctor_says versions ok
 doctor_says reports-claude-code "$([ -n "$UPGRADE" ] && echo ok || echo "waiting|broken")"  # nothing reported yet in a new install
 doctor_says reading "ok|unknown"
 say "doctor: running and connected"

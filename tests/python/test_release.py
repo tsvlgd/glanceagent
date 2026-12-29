@@ -90,6 +90,20 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(meta["uuid"], UUID)
         self.assertRegex(meta["version-name"], r"^[A-Za-z0-9 .]{1,16}$")
 
+    def test_every_part_has_the_same_version(self):
+        with open(os.path.join(self.release, "extension", UUID, "metadata.json")) as fh:
+            version = json.load(fh)["version-name"]
+        for path, line in (("claude-code/glanceagent_hook.py", f'\nVERSION = "{version}"'), ("opencode/glanceagent.js", f"\nconst VERSION = '{version}';")):
+            with open(os.path.join(self.release, "adapters", path)) as fh, open(os.path.join(ROOT, "adapters", path)) as source:
+                text, plain = fh.read(), source.read()
+            self.assertIn(line, text)
+            self.assertEqual(text.replace(line, line.replace(version, "source")), plain, "nothing else changes")
+        os.makedirs(self.pc.in_home(".claude"))
+        os.makedirs(self.pc.in_home(".config/opencode"))
+        self.pc.run("install", root=self.release)
+        checks = {c["id"]: c for c in json.loads(self.pc.run("doctor", "--json").stdout)["checks"]}
+        self.assertEqual(checks["versions"]["status"], "ok", checks["versions"])
+
     def test_preview_changes_nothing(self):
         self.pc.write_json(self.pc.in_home(".claude/settings.json"), USER_SETTINGS)
         before = self.pc.files()
@@ -122,7 +136,7 @@ class ReleaseTests(unittest.TestCase):
             shipped.pop(name)
         self.assertEqual(changed(repo, shipped), [])
         with open(self.pc.in_home(".config/opencode/plugins/glanceagent.js"), "rb") as a, \
-                open(os.path.join(ROOT, "adapters", "opencode", "glanceagent.js"), "rb") as b:
+                open(os.path.join(self.release, "adapters", "opencode", "glanceagent.js"), "rb") as b:
             self.assertEqual(a.read(), b.read())
         # The download can go: the installed command does the rest.
         command = self.pc.in_home(".local/bin/glanceagent")

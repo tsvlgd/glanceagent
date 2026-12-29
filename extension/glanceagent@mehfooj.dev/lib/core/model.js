@@ -64,13 +64,25 @@ export function clampText(value, max = MAX_TEXT) {
     return s.length > max ? `${s.slice(0, max - 1)}…` : s;
 }
 
+const PROVIDER_ID = /^[a-z0-9-]{1,32}$/;
+
+// Why a line cannot be read, when the reason is its schema version: which agent
+// sent it, and whether its adapter is newer or older than this code. Else null.
+export function versionMismatch(obj) {
+    if (!obj || typeof obj !== 'object' || !Number.isInteger(obj.v) || obj.v === SCHEMA_VERSION)
+        return null;
+    if (typeof obj.provider !== 'string' || !PROVIDER_ID.test(obj.provider))
+        return null;
+    return {provider: obj.provider, newer: obj.v > SCHEMA_VERSION};
+}
+
 // Validate and normalize one raw spool line object. Returns null if unusable.
 export function parseEvent(obj) {
     if (!obj || typeof obj !== 'object')
         return null;
     if (obj.v !== SCHEMA_VERSION)
         return null;
-    if (typeof obj.provider !== 'string' || !/^[a-z0-9-]{1,32}$/.test(obj.provider))
+    if (typeof obj.provider !== 'string' || !PROVIDER_ID.test(obj.provider))
         return null;
     if (typeof obj.session !== 'string' || obj.session.length === 0 || obj.session.length > 128)
         return null;

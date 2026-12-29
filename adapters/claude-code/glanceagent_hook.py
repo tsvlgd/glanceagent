@@ -19,6 +19,7 @@ import time
 
 PROVIDER = "claude-code"
 SCHEMA_VERSION = 1
+VERSION = "source"  # scripts/build_release.py writes the release here
 MAX_SPOOL_BYTES = 256 * 1024
 KEEP_LINES = 200
 
@@ -443,6 +444,8 @@ def build_event(payload, now=None):
         title = session_title(payload.get("transcript_path"))
         if title:
             event["title"] = title
+    if kind == "session_start":
+        event["adapter"] = VERSION
     if kind in ("session_start", "prompt"):
         pid = find_agent_pid() if desktop_sees_our_pids() else None
         if pid:

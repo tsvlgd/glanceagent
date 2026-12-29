@@ -35,6 +35,10 @@ let barFailures = 0;
 
 const ATTENTION_STATES = new Set([State.WAITING, State.COMPLETED, State.ERROR]);
 
+// GNOME loads this file once per login, so this also survives the lock screen,
+// which disables and enables the extension.
+let toldMismatch = false;
+
 // A state the user should look at, newly reached (or a different question).
 function enteredAttention(prev, s) {
     return ATTENTION_STATES.has(s.state) &&
@@ -303,6 +307,11 @@ export default class AiActivityMonitorExtension extends Extension {
             }
             const result = this._store.ingestLine(line, {replaying: silent, now});
             if (!result) {
+                // Old lines say nothing about what is installed now.
+                if (this._store.mismatch && !silent && !toldMismatch) {
+                    toldMismatch = true;
+                    this._notifier.tellMismatch(this._store.mismatch);
+                }
                 // An end event for a session never seen (left over from an
                 // earlier run): nothing to show, so remove the file.
                 if (/"kind":"session_end"/.test(line) && ![...this._files.values()].includes(path))
