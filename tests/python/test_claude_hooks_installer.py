@@ -38,7 +38,18 @@ class InstallerTests(unittest.TestCase):
         """Pretend this version of Claude Code is installed."""
         patch = unittest.mock.patch.object(ch, "claude_version", return_value=version)
         patch.start()
-        self.addCleanup(patch.stop)
+        self.addCleanup(unittest.mock.patch.stopall)
+
+    def test_reads_the_version_whatever_else_is_printed(self):
+        unittest.mock.patch.stopall()
+        with tempfile.TemporaryDirectory() as folder, unittest.mock.patch.dict(os.environ, PATH=f"{folder}:/usr/bin:/bin"):
+            for printed, version in ((r"2.1.358 (Claude Code)", (2, 1, 358)), (r"v2.1.358", (2, 1, 358)),
+                                     (r"Warning: Node 18.0.1 is old\n2.1.358 (Claude Code)", (2, 1, 358)),
+                                     (r"\377\376 2.1", None), (r"\377\n2.1.334", (2, 1, 334))):
+                with open(os.path.join(folder, "claude"), "w") as fh:
+                    fh.write(f"#!/bin/sh\nprintf '{printed}\\n'\n")
+                os.chmod(fh.name, 0o755)
+                self.assertEqual(ch.claude_version(), version, printed)
 
     def test_newer_events_only_where_claude_code_knows_them(self):
         for version, expected in ((None, False), ((2, 1, 334), False), ((2, 1, 335), True), (None, True), ((2, 1, 334), False)):

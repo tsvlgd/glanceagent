@@ -38,7 +38,7 @@ Every adapter appends one JSON object per line to
 | `permission_resolved` | (inferred from the next tool event) | `permission.replied`, `form.replied`, `form.cancelled`; older versions `permission.rejected`, `question.replied`, `question.rejected` |
 | `turn_complete` | `Stop` (main agent only) | `session.execution.succeeded` (root session only) |
 | `turn_error` | `StopFailure` (`error` field, for example `model_not_found`) | `session.execution.failed`, `session.error` |
-| `turn_interrupted` | `Interrupt` (Claude Code 2.1.335 or newer: Esc, or No to an approval), `PostToolUseFailure` with `is_interrupt` | `session.execution.interrupted` |
+| `turn_interrupted` | `Interrupt` (Claude Code 2.1.335 or newer: Esc, or No to an approval; from a subagent it is `permission_resolved`), `PostToolUseFailure` with `is_interrupt` | `session.execution.interrupted` |
 | `idle_hint` | `Notification` idle_prompt | none |
 | `session_end` | `SessionEnd` | `session.deleted`, `location.shutdown`, plugin dispose |
 

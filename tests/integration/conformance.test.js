@@ -5,6 +5,7 @@
 //
 // A recording is a list of steps: what the agent sent (event), and what the user
 // had in front of them after it: now, and the questions and approvals in waits.
+// A file with madeUp is written by hand, for a case nobody has recorded.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -71,10 +72,10 @@ function checkLine(line, {fields, kinds}, agent) {
 const files = fs.readdirSync(FIXTURES).filter(f => f.endsWith('.json'));
 
 for (const file of files) {
-    const {agent, version, steps} = JSON.parse(fs.readFileSync(path.join(FIXTURES, file), 'utf8'));
+    const {agent, version, madeUp, steps} = JSON.parse(fs.readFileSync(path.join(FIXTURES, file), 'utf8'));
 
-    test(`${agent} ${version} keeps every rule`, t => {
-        assert.equal(file, `${agent}-${version}.json`);
+    test(`${agent} ${version}${madeUp ? ' (made up)' : ''} keeps every rule`, t => {
+        assert.equal(file, `${agent}-${version}${madeUp ? '-made-up' : ''}.json`);
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'conformance-'));
         t.after(() => fs.rmSync(dir, {recursive: true}));
         const adapter = ADAPTERS[agent](dir, version);
@@ -129,7 +130,7 @@ for (const file of files) {
 test('every agent has a recording that reaches each ordinary state', () => {
     for (const agent of Object.keys(ADAPTERS)) {
         const states = new Set(files.map(f => JSON.parse(fs.readFileSync(path.join(FIXTURES, f), 'utf8')))
-            .filter(f => f.agent === agent).flatMap(f => f.steps.map(s => s.now)));
+            .filter(f => f.agent === agent && !f.madeUp).flatMap(f => f.steps.map(s => s.now)));
         for (const state of ['idle', 'working', 'waiting', 'completed', 'ended'])
             assert.ok(states.has(state), `${agent} has no recording with ${state}`);
     }

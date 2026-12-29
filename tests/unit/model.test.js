@@ -126,6 +126,12 @@ test('interrupt returns to idle', () => {
     assert.equal(st.get('claude-code:s1').state, State.IDLE);
 });
 
+test('an interrupt after the turn ended changes nothing', () => {
+    const st = new SessionStore();
+    run(st, [ev('session_start'), ev('prompt'), ev('turn_complete'), ev('turn_interrupted')]);
+    assert.equal(st.get('claude-code:s1').state, State.COMPLETED);
+});
+
 test('malformed and foreign lines are rejected, not thrown', () => {
     const st = new SessionStore();
     assert.equal(st.ingestLine('not json'), null);

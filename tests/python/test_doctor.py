@@ -103,9 +103,23 @@ class DoctorTests(unittest.TestCase):
         self.pc.write_json(path, settings)
         self.assert_broken("claude", "10 of 11")
 
+    def claude(self, version):
+        self.pc.command("claude", f"#!/bin/bash\necho '{version} (Claude Code)'\n")
+
     def test_claude_code_updated_since_the_install(self):
-        self.pc.command("claude", "#!/bin/bash\necho '2.1.358 (Claude Code)'\n")
-        self.assert_broken("claude", "11 of 12")
+        self.claude("2.1.358")
+        checks, data = self.doctor()
+        self.assertTrue(data["ok"], "not a fault")
+        self.assertEqual(checks["claude"]["status"], "waiting")
+        self.assertIn("install --claude", checks["claude"]["fix"])
+        self.assertEqual(self.pc.run("install", "--claude").returncode, 0)
+        self.assertEqual(self.doctor()[0]["claude"]["status"], "ok")
+
+    def test_claude_code_older_than_its_entries(self):
+        self.claude("2.1.358")
+        self.assertEqual(self.pc.run("install", "--claude").returncode, 0)
+        self.claude("2.1.334")
+        self.assert_broken("claude", "older than its GlanceAgent entries")
         self.assertEqual(self.pc.run("install", "--claude").returncode, 0)
         self.assertEqual(self.doctor()[0]["claude"]["status"], "ok")
 

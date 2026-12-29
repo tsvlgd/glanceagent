@@ -296,7 +296,11 @@ def check_claude(report):
     connected = [e for e in wanted if e in registered]
     if not connected:
         return broken("Claude Code is not connected: its settings do not mention the hook.")
-    if len(connected) < len(wanted):
+    if claude_hooks.unknown_events(settings):
+        return broken("Claude Code is older than its GlanceAgent entries, so it may ask about them when it starts.",
+                      f"Update Claude Code, or fit the entries to this version: {CMD} install --claude")
+    missing = [e for e in wanted if e not in registered]
+    if any(e in claude_hooks.EVENTS for e in missing):
         return broken(f"Claude Code is only partly connected ({len(connected)} of {len(wanted)} events).")
     if settings.get("disableAllHooks"):
         return broken("Claude Code has all hooks switched off.", f"Remove disableAllHooks from {settings_path}")
@@ -307,7 +311,11 @@ def check_claude(report):
     if not all(hook_works(c) for c in commands):
         return broken("The Claude Code hook does not run on this computer.",
                       "Check that python3 works: python3 --version (3.9 or newer)")
-    report.add("claude", "ok", "Claude Code is connected, and a test report was written.")
+    if missing:
+        report.add("claude", "waiting", "Claude Code is connected. Since its update it can also report when you interrupt it.",
+                   f"Run install again to add that: {CMD} install --claude")
+    else:
+        report.add("claude", "ok", "Claude Code is connected, and a test report was written.")
     return True, max((os.stat(f).st_mtime for f in files), default=None)
 
 
