@@ -3,20 +3,19 @@
 // along the bar and its slot is saved.
 
 import Clutter from 'gi://Clutter';
-import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 
-import {motionFor} from '../core/attention.js';
+import {markFor, motionFor} from '../core/attention.js';
 import {fitInside, monitorAt} from '../core/screens.js';
 import {isImpossible} from '../core/selfcheck.js';
 import {State} from '../core/model.js';
 import {providerInfo} from '../providers.js';
-import {hoverPhrase} from './indicators.js';
+import {hoverPhrase, shownState} from './indicators.js';
+import {MarkedIcon} from './mark.js';
 import {Motion, SAYINGS, popIn, popOut} from './motion.js';
-import {boxLayout} from './compat.js';
 
 const DRAG_THRESHOLD = 6;
 const ROLE_PREFIX = 'ai-activity-monitor-';
@@ -33,20 +32,13 @@ class PanelIcon {
         this.button.menu = null;
         this.button.add_style_class_name('aimon-panel-button');
         this.button.can_focus = false;
-        const box = boxLayout({vertical: true, y_align: Clutter.ActorAlign.CENTER, style_class: 'aimon-panel-box'});
-        const gicon = info.icon
-            ? Gio.FileIcon.new(extensionDir.get_child('icons').get_child(info.icon))
-            : new Gio.ThemedIcon({name: 'utilities-terminal-symbolic'});
-        this.icon = new St.Icon({gicon, style_class: 'aimon-panel-icon', icon_size: 22, x_align: Clutter.ActorAlign.CENTER});
         this.dot = new St.Widget({style_class: 'aimon-dot aimon-panel-dot', x_align: Clutter.ActorAlign.CENTER});
-        box.add_child(this.icon);
-        box.add_child(this.dot);
         // Sessions of this agent, beside the icon as on the desktop tile; only from two on.
         this.count = new St.Label({style_class: 'aimon-panel-count', text: '', visible: false, y_align: Clutter.ActorAlign.CENTER});
-        const row = boxLayout({vertical: false, style_class: 'aimon-panel-row'});
-        row.add_child(box);
-        row.add_child(this.count);
-        this.button.add_child(row);
+        const logo = info.icon ? extensionDir.get_child('icons').get_child(info.icon) : null;
+        this.marked = new MarkedIcon(logo, {dot: this.dot, count: this.count});
+        this.icon = this.marked.icon;
+        this.button.add_child(this.marked.actor);
 
         this.tooltip = new St.BoxLayout({style_class: 'aimon-tooltip', visible: false, reactive: false});
         this._tipDot = new St.Widget({style_class: 'aimon-dot aimon-dot-small', y_align: Clutter.ActorAlign.CENTER});
@@ -110,6 +102,7 @@ class PanelIcon {
     }
 
     update(agg, {animate}) {
+        this.marked.set(markFor(agg), {animate: animate && this._state !== null});
         const changed = this._state !== agg.state && this._state !== null;
         // A question nobody answered asks again (lib/core/attention.js).
         const again = this._state === agg.state && agg.state === State.WAITING && agg.attentionSince > this._attentionSince;
@@ -117,13 +110,12 @@ class PanelIcon {
         if ((changed || again) && SAYINGS[agg.state] && !agg.acknowledged)
             this.say(SAYINGS[agg.state]);
         if (this._state !== agg.state) {
-            for (const a of [this.dot, this._tipDot]) {
-                if (this._state)
-                    a.remove_style_class_name(`aimon-${this._state}`);
-                a.add_style_class_name(`aimon-${agg.state}`);
-            }
+            if (this._state)
+                this.dot.remove_style_class_name(`aimon-${this._state}`);
+            this.dot.add_style_class_name(`aimon-${agg.state}`);
             this._state = agg.state;
         }
+        this._tipDot.style_class = `aimon-dot aimon-dot-small aimon-${shownState(agg)}`;
         this.count.text = agg.count > 1 ? String(agg.count) : '';
         this.count.visible = agg.count > 1;
         this._tipLabel.text = hoverPhrase(agg);
@@ -181,6 +173,7 @@ class PanelIcon {
 
     destroy() {
         this._motion.destroy();
+        this.marked.destroy();
         if (this._bubbleTimer)
             GLib.source_remove(this._bubbleTimer);
         this._bubbleTimer = 0;

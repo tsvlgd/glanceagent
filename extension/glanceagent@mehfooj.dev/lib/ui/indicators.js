@@ -8,11 +8,12 @@ import GLib from 'gi://GLib';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import {motionFor} from '../core/attention.js';
+import {markFor, motionFor} from '../core/attention.js';
 import {State, STATE_LABEL} from '../core/model.js';
 import {isParked} from '../core/roaming.js';
 import {fitInside, monitorAt} from '../core/screens.js';
 import {providerInfo} from '../providers.js';
+import {TileMark} from './mark.js';
 import {Motion, SAYINGS, popIn, popOut} from './motion.js';
 import {boxLayout} from './compat.js';
 
@@ -40,16 +41,25 @@ const SEEK_EVERY_S = [9, 18];
 const SEEK_FOR_S = 6;
 
 
-// Short hover phrase for a provider aggregate.
+const MARK_STATE = {approval: State.WAITING, question: State.WAITING, error: State.ERROR, done: State.COMPLETED};
+
+// The state the hover label speaks of: what the mark shows, else the main one.
+export function shownState(agg) {
+    return MARK_STATE[markFor(agg)] ?? agg.state;
+}
+
+// Short hover phrase for a provider aggregate. It says in words what the mark
+// on the icon shows.
 export function hoverPhrase(agg) {
     const s = agg.primary;
+    const mark = markFor(agg);
     let phrase;
-    switch (agg.state) {
+    switch (shownState(agg)) {
     case State.WORKING:
         phrase = s.activeTools > 0 ? 'Running tools' : 'Streaming…';
         break;
     case State.WAITING:
-        phrase = s.waitingKind === 'input' ? 'Waiting for your input' : 'Needs your approval';
+        phrase = (mark ? mark === 'question' : s.waitingKind === 'input') ? 'Waiting for your input' : 'Needs your approval';
         break;
     case State.COMPLETED:
         phrase = 'Completed';
@@ -87,6 +97,7 @@ class ProviderTile {
             x_expand: true, y_expand: true,
         });
         this.button.add_child(this.icon);
+        this.marked = new TileMark(this.button);
 
         this.side = boxLayout({vertical: true, y_align: Clutter.ActorAlign.CENTER, style_class: 'aimon-side'});
         this.dot = new St.Widget({style_class: 'aimon-dot', y_align: Clutter.ActorAlign.CENTER});
@@ -200,6 +211,9 @@ class ProviderTile {
 
     update(agg, {animate}) {
         const state = agg.state;
+        const mark = markFor(agg);
+        this.marked.set(mark, {animate: animate && this._state !== null});
+        this.dot.opacity = mark ? 0 : 255; // keeps its place
         const changed = this._state !== state && this._state !== null;
         // A question nobody answered asks again (lib/core/attention.js).
         const again = this._state === state && state === State.WAITING && agg.attentionSince > this._attentionSince;
@@ -207,13 +221,12 @@ class ProviderTile {
         if ((changed || again) && SAYINGS[state] && !agg.acknowledged)
             this.say(SAYINGS[state]);
         if (this._state !== state) {
-            for (const cls of [this.dot, this._tipDot]) {
-                if (this._state)
-                    cls.remove_style_class_name(`aimon-${this._state}`);
-                cls.add_style_class_name(`aimon-${state}`);
-            }
+            if (this._state)
+                this.dot.remove_style_class_name(`aimon-${this._state}`);
+            this.dot.add_style_class_name(`aimon-${state}`);
             this._state = state;
         }
+        this._tipDot.style_class = `aimon-dot aimon-dot-small aimon-${shownState(agg)}`;
         this.count.text = agg.count > 1 ? String(agg.count) : '';
         this.count.visible = agg.count > 1;
         this._tipLabel.text = hoverPhrase(agg);
@@ -280,6 +293,7 @@ class ProviderTile {
 
     destroy() {
         this._motion.destroy();
+        this.marked.destroy();
         if (this._bubbleTimer)
             GLib.source_remove(this._bubbleTimer);
         this._bubbleTimer = 0;

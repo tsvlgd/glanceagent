@@ -133,6 +133,16 @@ def at_rest():
     st = panel(state())
     return st["hops"] == hops and not st["moving"]
 
+def shows(mark, words):
+    # The mark is on screen (a sign or the pill, never with the state dot), the
+    # desktop tile has the same one, and the icon's name says it in words.
+    def ok(st):
+        p = panel(st)
+        on = {"sign": mark not in (None, "done"), "pill": mark == "done", "dot": mark is None}
+        t = next((t for t in st["tiles"] if t["provider"] == "claude-code"), p)
+        return p["mark"] == t["mark"] == mark and p["shown"] == on and words in p["name"]
+    return wait_for(ok, 6)
+
 STATE_AFTER = {"turn_complete": "completed", "permission": "waiting", "input_needed": "waiting", "turn_error": "error"}
 
 def turn(session, kind="turn_complete", **extra):
@@ -199,6 +209,7 @@ wait_state(S1, "waiting")
 st = state()
 check("B other tab: approval notifies", notes(st) == base + 1, st["notifications"])
 check("B other tab: asks with the endless hop", panel(st)["motion"] == "ask", panel(st))
+check("B approval: the icon shows the padlock", shows("approval", "Needs your approval"), panel(state()))
 check("B approval: still hopping well after four", hops_past(8), panel(state()))
 
 # C. Switching to the session's tab counts as seeing it: notification withdrawn.
@@ -207,12 +218,14 @@ settle()
 st = state()
 check("C arrive at tab: notification withdrawn", notes(st) == base, st["notifications"])
 check("C arrive at tab: icon still", at_rest(), panel(state()))
+check("C arrive at tab: no sign, the dot is back", shows(None, "Needs your approval"), panel(state()))
 resolve(S1)
 
 # D. Another app focused: notify and bounce.
 focus("notes.txt")
 time.sleep(0.5)
 ctl("tray-clear"); time.sleep(0.2); base = notes(state())
+narrow = panel(state())["rect"]["w"]
 turn(S1)
 st = state()
 check("D other app: completion notifies", notes(st) == base + 1, st["notifications"])
@@ -220,9 +233,11 @@ check("D other app: bounces", panel(st)["motion"] == "attention", panel(st))
 wait_for(lambda st: panel(st)["hops"] >= 4)
 time.sleep(1.5)
 check("D result: exactly 4 hops, then rest", panel(state())["hops"] == 4 and not panel(state())["moving"], panel(state()))
+check("D result: the pill is still there after the hops", shows("done", "Completed") and panel(state())["rect"]["w"] > narrow, (narrow, panel(state())))
 focus(T1)  # back to the terminal, still on s1's tab: seen
 settle()
 st = state()
+check("D seen: the pill is gone, the icon as narrow as before", shows(None, "Completed") and wait_for(lambda st: panel(st)["rect"]["w"] == narrow, 4), (narrow, panel(state())))
 check("D back to window on that tab: withdrawn", notes(st) == base, st["notifications"])
 
 # E. Watching s2's tab while s1 asks: s1 still notifies, s2 stays quiet.
@@ -244,6 +259,7 @@ ctl("tray-clear"); time.sleep(0.2); base = notes(state())
 turn(S1, kind="turn_error", detail="Stopped: rate limit")
 st = state()
 titles = [t for src in st["notifications"] for t in src["items"]]
+check("F shell tab: the icon shows the error sign", shows("error", "Stopped with an error"), panel(state()))
 check("F shell tab: error notifies", "Claude Code stopped with an error" in titles, st["notifications"])
 
 # G. Resume: same session id, new process, while watching its tab: still quiet.
@@ -350,9 +366,14 @@ check("K answered: back to the working motion", panel(state())["motion"] == tile
 emit(S1, "permission", detail="Approve: fourth", request="r4", title=T1); wait_state(S1, "waiting")
 check("K asked again: hops again", hops_past(2), panel(state()))
 ctl("click", "claude-code"); time.sleep(0.4); ctl("action", "Dismiss")
+check("K dismissed: no sign on either", shows(None, "Needs your approval"), [panel(state()), tile(state())])
 check("K dismissed: icon and tile still", at_rest() and tile(state())["motion"] == "none" and not tile(state())["moving"], [panel(state()), tile(state())])
 ctl("set", "show-on", "'desktop'")
 emit(S1, "permission_resolved", request="r4"); wait_state(S1, "working")
+emit(S1, "input_needed", detail="Which one?", request="r5", title=T1); wait_state(S1, "waiting")
+check("K a question: the icon shows the speech bubble", shows("question", "Waiting for your input"), panel(state()))
+emit(S1, "permission_resolved", request="r5"); wait_state(S1, "working")
+check("K working: no sign", shows(None, "Streaming"), panel(state()))
 
 # N. With a second, smaller monitor: a tile saved where no monitor is, or across
 # two of them, is fully visible on one, and its card opens on the same one.

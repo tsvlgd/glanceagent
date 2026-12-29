@@ -20,6 +20,30 @@ export function motionFor({state, acknowledged, sessions}) {
     return 'none';
 }
 
+// What one session needs the user to see: 'approval', 'question', 'error',
+// 'done' or null. A seen, dismissed or hidden session needs nothing.
+function needOf(s) {
+    if (s.acknowledged || s.hidden)
+        return null;
+    switch (s.state) {
+    case State.WAITING:
+        return s.waitingKind === 'input' ? 'question' : 'approval';
+    case State.ERROR:
+        return 'error';
+    case State.COMPLETED:
+        return 'done';
+    default:
+        return null;
+    }
+}
+
+// The mark on one agent's icon (lib/ui/mark.js), from its aggregate, whose
+// sessions come most urgent first. One session that needs the user is enough,
+// also next to busy, idle or seen ones; without any, the state dot shows.
+export function markFor({sessions}) {
+    return sessions.map(needOf).find(Boolean) ?? null;
+}
+
 function dueAt(s, every) {
     if (!isAsking(s))
         return Infinity;

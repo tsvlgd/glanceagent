@@ -4,7 +4,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 
 import {SessionStore} from '../../extension/glanceagent@mehfooj.dev/lib/core/store.js';
-import {motionFor, nextReminder, REMIND_SECONDS} from '../../extension/glanceagent@mehfooj.dev/lib/core/attention.js';
+import {markFor, motionFor, nextReminder, REMIND_SECONDS} from '../../extension/glanceagent@mehfooj.dev/lib/core/attention.js';
 
 const KEY = 'claude-code:s';
 function waiting(kind = 'permission') {
@@ -67,14 +67,16 @@ test('a hidden session is not listed, and comes back with a window or with news'
 });
 
 // Several sessions of one agent: each entry is [session, last event].
-function motionOf(events, seen = []) {
+function groupOf(events, seen = []) {
     const st = new SessionStore();
     for (const [i, [session, kind]] of events.entries())
         st.ingestLine(JSON.stringify({v: 1, ts: 10 + i, provider: 'claude-code', session, kind}), {now: 10 + i});
     for (const session of seen)
         st.acknowledge(`claude-code:${session}`);
-    return motionFor(st.byProvider().get('claude-code'));
+    return st.byProvider().get('claude-code');
 }
+const motionOf = (...args) => motionFor(groupOf(...args));
+const markOf = (...args) => markFor(groupOf(...args));
 
 test('an open question hops without end, until it is answered or seen', () => {
     for (const kind of ['permission', 'input_needed']) {
@@ -118,4 +120,34 @@ test('a new question in a session whose first one was seen asks again', () => {
     st.acknowledge(KEY);
     assert.equal(at('permission', 16, {detail: 'Approve: second', agent: 'helper'}).notify, null);
     assert.equal(motion(), 'none');
+});
+
+test('each need has its own mark; working and idle have none', () => {
+    for (const [kind, mark] of [['permission', 'approval'], ['input_needed', 'question'], ['turn_error', 'error'], ['turn_complete', 'done']]) {
+        assert.equal(markOf([['a', 'prompt'], ['a', kind]]), mark);
+        assert.equal(markOf([['a', 'prompt'], ['a', kind]], ['a']), null, `${kind} seen`);
+        assert.equal(markOf([['a', 'prompt'], ['a', kind], ['a', 'prompt']]), null, `${kind} over`);
+    }
+    assert.equal(markOf([['a', 'session_start']]), null);
+});
+
+test('among several sessions the most urgent unseen need is marked', () => {
+    const mixed = [['a', 'prompt'], ['a', 'turn_complete'], ['b', 'prompt'], ['b', 'turn_error'], ['c', 'prompt'], ['c', 'input_needed'], ['d', 'prompt']];
+    assert.equal(markOf(mixed), 'question');
+    assert.equal(markOf(mixed, ['c']), 'error');
+    assert.equal(markOf(mixed, ['c', 'b']), 'done'); // also while d still works
+    assert.equal(markOf(mixed, ['c', 'b', 'a']), null);
+    // A seen approval next to an open question shows the question.
+    assert.equal(markOf([['a', 'prompt'], ['a', 'input_needed'], ['b', 'prompt'], ['b', 'permission']], ['b']), 'question');
+});
+
+test('the done mark goes when the result decays', () => {
+    const st = new SessionStore({holdSeconds: 180});
+    for (const [ts, kind] of [[10, 'prompt'], [11, 'turn_complete']])
+        st.ingestLine(JSON.stringify({v: 1, ts, provider: 'claude-code', session: 's', kind}), {now: ts});
+    const mark = () => markFor(st.byProvider({hideIdle: false}).get('claude-code'));
+    st.decayAll(100);
+    assert.equal(mark(), 'done');
+    st.decayAll(200);
+    assert.equal(mark(), null);
 });

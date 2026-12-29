@@ -6,7 +6,8 @@
 
 import {SessionStore} from '@glance-core/store.js';
 import {State, STATE_LABEL, formatAgo, formatDuration} from '@glance-core/model.js';
-import {motionFor as coreMotionFor} from '@glance-core/attention.js';
+import {markFor as coreMarkFor, motionFor as coreMotionFor} from '@glance-core/attention.js';
+import {checkSvg, ringedSignSvg} from '@glance-core/markart.js';
 import {isParked, release} from '@glance-core/roaming.js';
 
 export {State, STATE_LABEL, formatAgo, formatDuration, isParked, release};
@@ -57,6 +58,12 @@ export function notificationText(kind, s) {
 }
 
 export const motionFor = (agg) => (agg ? coreMotionFor(agg) : 'none');
+export const markFor = (agg) => (agg ? coreMarkFor(agg) : null);
+
+// The extension's own drawings. In the bar a result is a check in a pill.
+const image = (svg) => `data:image/svg+xml,${encodeURIComponent(svg)}`;
+export const signImage = (mark) => image(ringedSignSvg(mark));
+export const CHECK_IMAGE = image(checkSvg());
 
 export class DemoEngine {
   constructor({onChange = () => {}, onNotify = () => {}} = {}) {
