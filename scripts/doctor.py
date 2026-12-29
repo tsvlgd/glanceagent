@@ -359,7 +359,7 @@ def check_claude(report):
         return broken("The Claude Code hook does not run on this computer.",
                       "Check that python3 works: python3 --version (3.9 or newer)")
     if missing:
-        report.add("claude", "waiting", "Claude Code is connected. Since its update it can also report when you interrupt it.",
+        report.add("claude", "waiting", "Claude Code is connected. It can also report when you interrupt it or refuse a subagent.",
                    f"Run install again to add that: {CMD} install --claude")
     else:
         report.add("claude", "ok", "Claude Code is connected, and a test report was written.")

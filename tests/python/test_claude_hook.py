@@ -45,7 +45,19 @@ class MapEventTests(unittest.TestCase):
 
     def test_subagent_stop_does_not_complete_parent(self):
         self.assertIsNone(hook.build_event(p("Stop", agent_id="a1")))
-        self.assertIsNone(hook.build_event(p("SubagentStop", agent_id="a1")))
+        self.assertIsNone(hook.build_event(p("SubagentStop")))
+        ended = hook.build_event(p("SubagentStop", agent_id="a1"))
+        self.assertEqual((ended["kind"], ended["agent"]), ("permission_resolved", "a1"))
+
+    def test_a_finished_turn_names_the_subagents_that_still_run(self):
+        def running(**kw):
+            return hook.build_event(p("Stop", **kw)).get("running")
+        task = {"id": "a1", "type": "subagent", "status": "running"}
+        self.assertEqual(running(background_tasks=[task, {"id": "b2", "type": "shell"}]), ["a1"])
+        self.assertEqual(running(background_tasks=[{"id": "w1", "type": "workflow"}]), ["w1"], "its agents may have other ids")
+        self.assertEqual(running(background_tasks=[]), [])
+        for unknown in ({}, {"background_tasks": None}, {"background_tasks": ["x"]}):
+            self.assertIsNone(running(**unknown))
 
     def test_interrupt_and_tool_failure(self):
         self.assertEqual(self.kind(p("PostToolUseFailure", tool_name="Bash", error="x", is_interrupt=True)), "turn_interrupted")

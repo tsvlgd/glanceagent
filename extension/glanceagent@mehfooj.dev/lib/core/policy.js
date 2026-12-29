@@ -33,6 +33,10 @@ export function decideNotification(prev, next, ctx, policy = DEFAULT_POLICY) {
     if (prevState === next.state && !asksAnew && !(next.state === State.WAITING && prev.waitingKind !== next.waitingKind))
         return null;
 
+    // Back to a result that is no news: a subagent's question came in between.
+    if (next.acknowledged && (next.state === State.COMPLETED || next.state === State.ERROR))
+        return null;
+
     let kind = null;
     if (next.state === State.WAITING)
         kind = next.waitingKind === 'input' ? NotifyKind.INPUT : NotifyKind.APPROVAL;

@@ -52,11 +52,12 @@ class InstallerTests(unittest.TestCase):
                 self.assertEqual(ch.claude_version(), version, printed)
 
     def test_newer_events_only_where_claude_code_knows_them(self):
-        for version, expected in ((None, False), ((2, 1, 334), False), ((2, 1, 335), True), (None, True), ((2, 1, 334), False)):
+        for version, newer in ((None, []), ((2, 1, 310), []), ((2, 1, 311), ["SubagentStop"]), ((2, 1, 334), ["SubagentStop"]),
+                               ((2, 1, 335), ["SubagentStop", "Interrupt"]), (None, ["SubagentStop", "Interrupt"]), ((2, 1, 310), [])):
             self.claude(version)
             self.run_cli("install", self.path, "/x/glanceagent_hook.py")
             found = ch.registered(json.load(open(self.path)))
-            self.assertEqual("Interrupt" in found, expected, version)
+            self.assertEqual([e for e in ch.NEWER_EVENTS if e in found], newer, version)
             self.assertTrue(set(ch.EVENTS) <= set(found))
         self.run_cli("uninstall", self.path)
         self.assertEqual(json.load(open(self.path)), USER)

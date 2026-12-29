@@ -24,5 +24,7 @@
   tells you, and `glanceagent doctor` says what to update.
 * One line in a terminal installs the newest release, after checking the download.
 * The Claude Code hook never waits long, so it cannot hold up a prompt.
+* A subagent that needs your approval keeps asking after the main agent is done.
+  Anything else a subagent does no longer changes a finished session.
 * Everything on disk is now called glanceagent. Installing moves an earlier
   ai-activity-monitor install over, and sessions that are open keep working.

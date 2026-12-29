@@ -32,7 +32,10 @@ EVENTS = [
 ]
 # Events of newer versions only. An older Claude Code stops with a question at
 # its start when the settings name an event it does not know.
-NEWER_EVENTS = {"Interrupt": (2, 1, 335)}
+NEWER_EVENTS = {
+    "SubagentStop": (2, 1, 311),  # older ones also sent it for subagents that still ran
+    "Interrupt": (2, 1, 335),
+}
 TOOL_EVENTS = {"PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest"}
 
 

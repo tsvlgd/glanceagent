@@ -92,19 +92,22 @@ class Claude:
     """What the user has in front of them after each hook event."""
 
     def __init__(self):
-        self.state, self.waits = "idle", {}
+        self.state, self.waits, self.done = "idle", {}, False
 
     def see(self, e):
         name, who, given = e["hook_event_name"], e.get("agent_id", ""), e.get("tool_input") or {}
-        if name in ("UserPromptSubmit", "PreToolUse"):
-            self.state = "working"
+        if name == "UserPromptSubmit":
+            self.done = False
+        if name == "UserPromptSubmit" or (name == "PreToolUse" and not (who and self.done)):
+            self.state = "working"  # what a subagent does after the main turn does not count
         if name == "PermissionRequest" or (name == "PreToolUse" and e["tool_name"] == "AskUserQuestion"):
             asked = (given.get("questions") or [{}])[0].get("question")
             self.waits[who] = asked or given.get("command") or os.path.basename(given.get("file_path", ""))
-        elif name in ("PostToolUse", "PostToolUseFailure"):
+        elif name in ("PostToolUse", "PostToolUseFailure", "SubagentStop"):
             self.waits.pop(who, None)
         elif name in ("Stop", "Interrupt", "SessionEnd"):
-            if not who:  # a subagent does not end the turn
+            if not who and not (name == "Interrupt" and self.done):  # a subagent does not end the turn
+                self.done = True
                 self.state = {"Stop": "completed", "Interrupt": "idle", "SessionEnd": "ended"}[name]
             self.waits.pop(who, None)
         return e["session_id"]
@@ -114,12 +117,16 @@ class OpenCode:
     """The same for the events of one OpenCode session and its subagents."""
 
     def __init__(self):
-        self.state, self.waits, self.tools, self.asked = "idle", {}, {}, {}
+        self.state, self.waits, self.tools, self.asked, self.done = "idle", {}, {}, {}, False
+
+    def work(self, child):
+        if not (child and self.done):  # what a subagent does after the main turn does not count
+            self.state = "working"
 
     def see(self, e, child):
         d, name = e["data"], e["type"].removeprefix("session.")
         if name in ("execution.started", "step.started", "text.started", "tool.called") and not (child and name == "execution.started"):
-            self.state = "working"
+            self.work(child)
         if name == "tool.input.started":
             self.tools[d["id"]] = d["name"]
         elif name == "tool.called" and self.tools.get(d["id"]) == "question":
@@ -132,13 +139,14 @@ class OpenCode:
             self.asked[form["id"]] = form["metadata"]["tool"]["id"]
             self.waits[self.asked[form["id"]]] = form["fields"][0]["description"]
         elif name in ("permission.replied", "form.replied", "form.cancelled"):
-            self.state = "working"
+            self.work(child)
             self.waits.pop(self.asked.get(d.get("requestID") or d.get("id")), None)
         elif name in ("tool.success", "tool.failed"):
             self.waits.pop(d["id"], None)
         elif name == "deleted":
             self.state, self.waits = "ended", {}
         elif name.startswith("execution.") and not child:
+            self.done = name != "execution.started"
             self.state = {"succeeded": "completed", "interrupted": "idle", "failed": "error"}.get(name.split(".")[1], self.state)
 
 
@@ -206,7 +214,7 @@ class Terminal:
     def choose(self, label):
         """Pick an answer by its words: the numbers differ between versions."""
         dialog = self.text[self.text.rindex("❯ 1. "):]
-        self.press(re.search(r"(\d)\. " + label, dialog)[1])
+        self.press(re.search(rf"(\d)\. {label}(?=\s|$)", dialog)[1])  # never "Yes, and always"
 
     def wait(self, name, tool="", seconds=90):
         end = time.time() + seconds
@@ -215,6 +223,8 @@ class Terminal:
             events = recorded(self.out)
             for i in range(self.seen, len(events)):
                 e = events[i]["event"]
+                if e.get("permission_mode", "default") != "default":
+                    sys.exit(f"The session went to the mode {e['permission_mode']}. Nothing was written.")
                 if e["hook_event_name"] == name and tool in (e.get("tool_name") or e.get("notification_type") or ""):
                     self.seen = i + 1
                     print(f"  {name} {tool}", flush=True)
@@ -274,14 +284,17 @@ def claude(work, folder):
     t.wait("Interrupt")
     t.watch(3)
 
-    t.say("Start one subagent with the Agent tool (general-purpose, in the background). Its whole task: run exactly this with Bash: "
-          "echo three > three.txt   Then say Started and end your turn without waiting.")
-    t.wait("PermissionRequest", "Bash")
-    t.wait("Notification", "permission_prompt")
-    t.choose("Yes")
-    t.wait("UserPromptSubmit")  # its result comes back as a prompt
-    t.wait("Stop")
-    t.watch(3)
+    for number, answer in (("three", "Yes"), ("four", "No")):  # a subagent waits while the main agent ends its turn
+        t.say("Do exactly this. First start one subagent with the Agent tool (general-purpose, in the background); its whole task: "
+              f"run exactly this with Bash: echo {number} > {number}.txt   Then, without waiting for it, run exactly this yourself "
+              "with Bash: sleep 15   Then say Started and end your turn.")
+        t.wait("PermissionRequest", "Bash")
+        t.wait("Stop")
+        t.watch(8)
+        t.choose(answer)
+        t.wait("UserPromptSubmit")  # its result comes back as a prompt
+        t.wait("Stop")
+        t.watch(3)
     t.say("/exit")
     t.wait("SessionEnd")
 

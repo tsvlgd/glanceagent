@@ -119,6 +119,8 @@ export function parseEvent(obj) {
         agent: typeof obj.agent === 'string' ? obj.agent.slice(0, 64) : '',
         // The tool call or prompt this is about, when the agent names it.
         request: typeof obj.request === 'string' ? obj.request.slice(0, 64) : '',
+        // Which subagents still run at the end of a turn, when the agent says so.
+        running: Array.isArray(obj.running) ? obj.running.filter(a => typeof a === 'string').slice(0, 32) : null,
         // A reminder about something that already waits, with a vaguer text.
         notice: obj.notice === true,
         term: sanitizeTerm(obj.term),
@@ -164,6 +166,9 @@ export function newSession(event) {
         // names it, by request: neither a parallel subagent nor a parallel
         // tool call can clear a prompt that is not its own.
         pending: {},
+        // What the main agent shows since its turn ended, {state, detail, news};
+        // null while it works. Its subagents may go on, but only their questions show.
+        done: null,
         activeTools: 0,
         lastError: '',
         endReason: '',
@@ -210,7 +215,12 @@ function resolvePending(s, event, ts) {
     const left = Object.values(s.pending);
     if (s.state !== State.WAITING)
         return;
-    if (left.length === 0) {
+    if (left.length === 0 && s.done) {
+        setState(s, s.done.state, ts);
+        s.waitingKind = null;
+        s.detail = s.done.detail;
+        s.acknowledged = !s.done.news;
+    } else if (left.length === 0) {
         setState(s, State.WORKING, ts);
         s.waitingKind = null;
         s.detail = s.activeTools > 0 ? s.detail : 'Generating response';
@@ -227,10 +237,9 @@ function clearTurn(s) {
 }
 
 // A subagent can still wait for an answer when the main agent finishes or gets
-// its next prompt. Keep those, if they are named: their end is always reported.
-// True when something is still waiting.
+// its next prompt. Keep those. True when something is still waiting.
 function keepSubagentPrompts(s, open, ts) {
-    const left = Object.entries(open).filter(([key]) => key.includes('|') && !key.startsWith('main|'));
+    const left = Object.entries(open).filter(([key]) => key !== 'main' && !key.startsWith('main|'));
     if (left.length === 0)
         return false;
     s.pending = Object.fromEntries(left);
@@ -238,6 +247,26 @@ function keepSubagentPrompts(s, open, ts) {
     s.waitingKind = left[0][1].kind;
     s.detail = left[0][1].detail;
     return true;
+}
+
+// The main agent's turn ended in this state. A subagent that still waits shows first.
+// The answer to a named prompt is always reported, but a refusal of another may not
+// be. So that one ends here when no subagent runs any more, and at the next prompt
+// when this one is not known to run.
+function endTurn(s, state, detail, event, news = false) {
+    const open = {};
+    for (const [key, p] of Object.entries(s.pending)) {
+        const sure = key.includes('|') || Boolean(event.running?.includes(key));
+        if (sure || event.running?.length !== 0)
+            open[key] = {...p, unsure: !sure};
+    }
+    s.turnBoundaryTs = event.ts;
+    s.done = {state, detail, news};
+    clearTurn(s);
+    if (!keepSubagentPrompts(s, open, event.ts)) {
+        setState(s, state, event.ts);
+        s.detail = detail;
+    }
 }
 
 // Pure reducer: returns a new session object, never mutates `prev`.
@@ -251,9 +280,10 @@ export function reduceSession(prev, event) {
         return s;
 
     // Events older than the last turn boundary are late stragglers from a
-    // turn that already finished (parallel hook processes can reorder).
+    // turn that already finished (parallel hook processes can reorder). The
+    // subagents have no part in that turn end.
     const isTurnStart = event.kind === Kind.PROMPT || event.kind === Kind.SESSION_START;
-    if (!isTurnStart && event.ts < s.turnBoundaryTs)
+    if (!isTurnStart && !event.agent && event.ts < s.turnBoundaryTs)
         return s;
 
     s.updatedAt = Math.max(s.updatedAt, event.ts);
@@ -271,9 +301,11 @@ export function reduceSession(prev, event) {
     if (event.term)
         s.term = event.term;
 
+    const background = Boolean(event.agent && s.done);
     switch (event.kind) {
     case Kind.SESSION_START:
         if (s.state === State.ENDED || !prev) {
+            s.done = null;
             setState(s, State.IDLE, event.ts);
             s.unexpectedEnd = false;
             s.endReason = '';
@@ -291,8 +323,9 @@ export function reduceSession(prev, event) {
         break;
 
     case Kind.PROMPT: {
-        const open = s.pending;
+        const open = Object.fromEntries(Object.entries(s.pending).filter(([, p]) => !p.unsure));
         s.turnStartedAt = event.ts;
+        s.done = null;
         clearTurn(s);
         s.lastError = '';
         if (!keepSubagentPrompts(s, open, event.ts)) {
@@ -306,6 +339,9 @@ export function reduceSession(prev, event) {
     case Kind.ACTIVITY:
         if (s.state === State.WAITING)
             resolvePending(s, event, event.ts);
+        if (background)
+            break;
+        s.done = null;
         if (s.state !== State.WAITING) {
             if (s.state !== State.WORKING)
                 s.turnStartedAt = event.ts;
@@ -315,6 +351,12 @@ export function reduceSession(prev, event) {
         break;
 
     case Kind.TOOL_START: {
+        if (background) {
+            s.activeTools += 1;
+            resolvePending(s, event, event.ts);
+            break;
+        }
+        s.done = null;
         if (s.state !== State.WORKING && s.state !== State.WAITING)
             s.turnStartedAt = event.ts;
         s.activeTools += 1;
@@ -334,7 +376,7 @@ export function reduceSession(prev, event) {
     case Kind.TOOL_END:
     case Kind.TOOL_ERROR:
         s.activeTools = Math.max(0, s.activeTools - 1);
-        if (event.kind === Kind.TOOL_ERROR)
+        if (event.kind === Kind.TOOL_ERROR && !background)
             pushRecent(s, event.ts, event.detail || `${event.tool || 'Tool'} failed`, 'warn');
         if (s.state === State.WAITING)
             resolvePending(s, event, event.ts);
@@ -348,6 +390,10 @@ export function reduceSession(prev, event) {
         // An approval notice with no tool running came after the answer.
         if (event.notice && (s.state === State.WAITING || (event.kind === Kind.PERMISSION && s.activeTools === 0)))
             break;
+        if (!event.agent && !event.notice)
+            s.done = null;
+        else if (s.done && s.state !== State.WAITING)
+            s.done = {state: s.state, detail: s.detail, news: false};
         setState(s, State.WAITING, event.ts);
         s.waitingKind = event.kind === Kind.PERMISSION ? 'approval' : 'input';
         s.detail = event.detail || (s.waitingKind === 'approval' ? 'Approval required' : 'Waiting for input');
@@ -366,13 +412,7 @@ export function reduceSession(prev, event) {
 
     case Kind.TURN_COMPLETE: {
         const dur = s.turnStartedAt ? event.ts - s.turnStartedAt : 0;
-        const open = s.pending;
-        s.turnBoundaryTs = event.ts;
-        clearTurn(s);
-        if (!keepSubagentPrompts(s, open, event.ts)) {
-            setState(s, State.COMPLETED, event.ts);
-            s.detail = event.detail || 'Task completed';
-        }
+        endTurn(s, State.COMPLETED, event.detail || 'Task completed', event);
         s.lastTurnSeconds = dur;
         pushRecent(s, event.ts, `Completed${dur >= 1 ? ` in ${formatDuration(dur)}` : ''}`, 'success');
         s.turnStartedAt = null;
@@ -381,13 +421,11 @@ export function reduceSession(prev, event) {
 
     case Kind.TURN_INTERRUPTED:
         // After the end of a turn there is nothing left to interrupt.
-        if (s.state !== State.WORKING && s.state !== State.WAITING)
+        if (s.done || (s.state !== State.WORKING && s.state !== State.WAITING))
             break;
-        setState(s, State.IDLE, event.ts);
-        s.turnBoundaryTs = event.ts;
-        clearTurn(s);
+        s.pending = {};
+        endTurn(s, State.IDLE, 'Interrupted', event);
         s.turnStartedAt = null;
-        s.detail = 'Interrupted';
         pushRecent(s, event.ts, 'Interrupted', 'warn');
         break;
 
@@ -395,21 +433,15 @@ export function reduceSession(prev, event) {
         // Idle at the prompt: corrects a stale working state. An open
         // approval dialog is never overridden by an idle hint.
         if (s.state === State.WORKING) {
-            setState(s, State.IDLE, event.ts);
-            s.turnBoundaryTs = event.ts;
-            clearTurn(s);
+            endTurn(s, State.IDLE, 'Waiting for your next prompt', event);
             s.turnStartedAt = null;
-            s.detail = 'Waiting for your next prompt';
         }
         break;
 
     case Kind.TURN_ERROR:
-        setState(s, State.ERROR, event.ts);
-        s.turnBoundaryTs = event.ts;
-        clearTurn(s);
-        s.turnStartedAt = null;
         s.lastError = event.detail || 'Agent error';
-        s.detail = s.lastError;
+        endTurn(s, State.ERROR, s.lastError, event, true);
+        s.turnStartedAt = null;
         pushRecent(s, event.ts, s.lastError, 'error');
         break;
 

@@ -20,6 +20,7 @@ Every adapter appends one JSON object per line to
 | `reason` | string | For `session_start` (`startup`, `resume`, `clear`) and `session_end`. `resume` and `clear` say that the process turned to this session, so another one in the same `pid` ends once it is silent. If that `pid` was only a guess, a quiet session can leave the card this way until its next event. |
 | `agent` | string | Which agent inside the session: a Claude `agent_id` or an OpenCode child session id, at most 64 characters. Pending approvals are tracked per agent. Empty means the main agent. |
 | `request` | string | Optional, at most 64 characters: the tool call or prompt an event is about. OpenCode sends it, Claude Code does not. An event with a `request` settles only that prompt, so one answer cannot clear another one that still waits. Without it, any later event of the same agent settles all of its prompts. |
+| `running` | list | Optional, on `turn_complete` and `turn_error`: ids of the subagents that still run, as in `agent`. An approval of a subagent outlives the turn of the main agent. Claude Code does not always report a refusal, so without its answer such an approval ends when this list is empty, and at the next prompt when the subagent is not in it. |
 | `notice` | bool | Optional. The event only reminds of something that waits, with a vaguer text. It is used when nothing else waits and never replaces the text of a question or approval. |
 | `term` | object | Optional terminal identity: `screen`, `service`, `program`, `window`. |
 | `adapter` | string | Only on `session_start`: the release the adapter comes from, for example `0.2.0`, or `source` for a copy from a git checkout. The extension ignores it; `glanceagent doctor` reads it. |
@@ -71,7 +72,7 @@ writes it into all three, and a different release with the same `v` still works.
 | `tool_error` | `PostToolUseFailure` | `session.tool.failed` |
 | `permission` | `PermissionRequest`, `Notification` permission_prompt | `permission.asked` (`action` and `resources`; older versions `permission` and `patterns`) |
 | `input_needed` | `PreToolUse` and `PermissionRequest` for AskUserQuestion or ExitPlanMode, `Notification` elicitation | `session.tool.called` with tool `question`, `form.created`; older versions `question.asked` |
-| `permission_resolved` | (inferred from the next tool event) | `permission.replied`, `form.replied`, `form.cancelled`; older versions `permission.rejected`, `question.replied`, `question.rejected` |
+| `permission_resolved` | `SubagentStop` (Claude Code 2.1.311 or newer) for that subagent only, else inferred from the next tool event | `permission.replied`, `form.replied`, `form.cancelled`; older versions `permission.rejected`, `question.replied`, `question.rejected` |
 | `turn_complete` | `Stop` (main agent only) | `session.execution.succeeded` (root session only) |
 | `turn_error` | `StopFailure` (`error` field, for example `model_not_found`) | `session.execution.failed`, `session.error` |
 | `turn_interrupted` | `Interrupt` (Claude Code 2.1.335 or newer: Esc, or No to an approval; from a subagent it is `permission_resolved`), `PostToolUseFailure` with `is_interrupt` | `session.execution.interrupted` |
@@ -82,9 +83,11 @@ Subagents never complete their parent: Claude subagent `Stop` events carry
 `agent_id` and are dropped, and OpenCode child sessions (`parentID`) are folded
 into their root session.
 
-A subagent can wait for approval after the main agent finished its turn. Such a
-prompt, when it has a `request`, keeps the session waiting through
-`turn_complete` and the next `prompt`.
+Only the main agent has a state. What a subagent does after the main turn ended
+changes nothing and alerts nobody. The one exception is an approval or question of
+a subagent: it shows as its session asking, through `turn_complete`, `turn_error`
+and the next `prompt`, until it is settled or the session ends. Then the main agent
+shows again as it was. When `turn_interrupted` ends a turn, it ends these too.
 
 ## Privacy
 
