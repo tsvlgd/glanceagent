@@ -8,8 +8,21 @@
 * The OpenCode logo can be seen on a dark top bar.
 * Approvals and questions also show over fullscreen windows and while Do Not
   Disturb is on. You can switch that off in the settings.
-* The card says what is waiting for you, not just that something is.
+* The card says what is waiting for you, not just that something is. It opens on
+  the session the sign on the icon is about.
 * Cards and icons stay together on one monitor when you have several.
+* The top bar no longer goes blank after the desktop stalls for a moment. If an
+  icon is ever drawn wrongly, GlanceAgent repairs the bar by itself.
+* After Esc or a refused approval the icon stops asking or working at once. For
+  Claude Code this needs version 2.1.335 or later.
+* A session whose agent was killed goes away, and so does an old one that Claude
+  Code left with clear or resume.
+* Agents are found in more setups, such as Claude Code run by node or under
+  another name. The icons on the desktop also show with a live wallpaper and
+  with older desktop icon extensions.
+* When the hook, the plugin and the extension do not fit together, GlanceAgent
+  tells you, and `glanceagent doctor` says what to update.
+* One line in a terminal installs the newest release, after checking the download.
 * The Claude Code hook never waits long, so it cannot hold up a prompt.
 * Everything on disk is now called glanceagent. Installing moves an earlier
   ai-activity-monitor install over, and sessions that are open keep working.
