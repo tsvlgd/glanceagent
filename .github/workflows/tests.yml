@@ -73,7 +73,7 @@ jobs:
           elif [ "$EVENT" = pull_request ]; then
             files="$(git diff --name-only "$BASE"...HEAD)"
             echo "$files"
-            if grep -qE '^(glanceagent$|extension/|adapters/|ci/|tests/e2e/|scripts/(container-|dev|cleanup-ci|install|uninstall|claude_hooks|doctor|build_release)|\.github/workflows/tests\.yml)' <<<"$files"; then
+            if grep -qE '^(glanceagent$|extension/|adapters/|ci/|tests/e2e/|scripts/(container-|dev|cleanup-ci|install|uninstall|claude_hooks|doctor|build_release|get\.sh)|\.github/workflows/tests\.yml)' <<<"$files"; then
               shell=true
             fi
           fi

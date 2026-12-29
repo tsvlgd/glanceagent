@@ -2,8 +2,9 @@
 # Install a release file the way a user does, into an empty home folder, and
 # prove it in a real GNOME Shell with no screen:
 #
-#   preview, install, doctor, switch off and on, the installed Claude hook
-#   reaching the top bar, the end to end check, uninstall
+#   preview, install with the one line script (scripts/get.sh, from a server
+#   on this computer that stands in for GitHub), doctor, switch off and on, the
+#   installed Claude hook reaching the top bar, the end to end check, uninstall
 #
 # Then the same for an install under the earlier name, ai-activity-monitor:
 # upgrade it, see that a session that was open and a new one both reach the top
@@ -105,10 +106,26 @@ everything > ../before.txt
 "$REL/glanceagent" install --dry-run > ../preview.txt
 [ "$(everything)" = "$(cat ../before.txt)" ] || fail "the preview changed something"
 say "preview changes nothing"
-"$REL/glanceagent" install
+if [ -n "$UPGRADE" ]; then
+  "$REL/glanceagent" install
+  say "installed from the release file"
+else
+  SITE="$HOME/../site"
+  mkdir -p "$SITE/tsvlgd/glanceagent/releases/latest"
+  ln -s "$(dirname "$ARCHIVE")" "$SITE/tsvlgd/glanceagent/releases/latest/download"
+  python3 -u -m http.server --bind 127.0.0.1 --directory "$SITE" 0 > ../server.log 2>&1 &
+  SERVER=$!
+  for _ in $(seq 1 50); do grep -q "port [0-9]" ../server.log && break; sleep 0.1; done
+  one_line=0
+  GLANCEAGENT_TEST_SERVER="http://127.0.0.1:$(sed -n 's/.*port \([0-9]*\).*/\1/p' ../server.log | head -n 1)" \
+    bash < "$REPO/scripts/get.sh" || one_line=$?
+  kill "$SERVER"
+  [ "$one_line" = 0 ] || { cat ../server.log; fail "the one line install"; }
+  grep -q "GET .*$(basename "$ARCHIVE")" ../server.log || fail "the one line install did not download this release"
+  say "installed with the one line script ($(command -v curl || command -v wget))"
+fi
 rm -rf download  # the user deletes the download
 GA="$HOME/.local/bin/glanceagent"
-say "installed from the release file"
 
 EXT="$HOME/.local/share/gnome-shell/extensions/$UUID"
 [ ! -e "$EXT/lib/devcontrol.js" ] || fail "the release ships the test control channel"
