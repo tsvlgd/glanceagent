@@ -7,6 +7,8 @@ import path from 'node:path';
 import os from 'node:os';
 
 const PROVIDER = 'opencode';
+const SCHEMA_VERSION = 1;
+const VERSION = 'source'; // scripts/build_release.py writes the release here
 const MAX_SPOOL_BYTES = 256 * 1024;
 const KEEP_LINES = 200;
 
@@ -191,7 +193,7 @@ export function mapEvent(e, tr) {
     const announce = () => {
         if (sid && !tr.announced.has(sid)) {
             tr.announced.add(sid);
-            emit('session_start', {title: oneLine(d.title || '', 90)});
+            emit('session_start', {title: oneLine(d.title || '', 90), adapter: VERSION});
         }
     };
     // What a prompt belongs to: the tool call behind it when there is one, since
@@ -361,7 +363,7 @@ export function createWriter({dir = spoolDir(), pid = process.pid, term = termin
             const kind = partial.kind;
             if (!kind || kind === 'activity_meta' || !partial.session)
                 return;
-            const ev = {v: 1, ts: Math.round(now() * 1000) / 1000, provider: PROVIDER, session: partial.session, kind};
+            const ev = {v: SCHEMA_VERSION, ts: Math.round(now() * 1000) / 1000, provider: PROVIDER, session: partial.session, kind};
             if (partial.detail)
                 ev.detail = partial.detail;
             if (partial.tool)
@@ -374,6 +376,8 @@ export function createWriter({dir = spoolDir(), pid = process.pid, term = termin
                 ev.agent = partial.agent;
             if (partial.title)
                 ev.title = partial.title;
+            if (partial.adapter)
+                ev.adapter = partial.adapter;
             ev.cwd = partial.cwd || '';
             if (kind === 'session_start' || kind === 'prompt') {
                 ev.pid = pid;

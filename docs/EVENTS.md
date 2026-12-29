@@ -7,7 +7,7 @@ Every adapter appends one JSON object per line to
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `v` | int | Always `1`. |
+| `v` | int | The schema version, `1`. See [Versions](#versions). |
 | `ts` | float | Unix seconds with milliseconds. |
 | `provider` | string | `[a-z0-9-]{1,32}`, for example `claude-code`, `opencode`. |
 | `session` | string | Agent session id, at most 128 characters. |
@@ -22,6 +22,36 @@ Every adapter appends one JSON object per line to
 | `request` | string | Optional, at most 64 characters: the tool call or prompt an event is about. OpenCode sends it, Claude Code does not. An event with a `request` settles only that prompt, so one answer cannot clear another one that still waits. Without it, any later event of the same agent settles all of its prompts. |
 | `notice` | bool | Optional. The event only reminds of something that waits, with a vaguer text. It is used when nothing else waits and never replaces the text of a question or approval. |
 | `term` | object | Optional terminal identity: `screen`, `service`, `program`, `window`. |
+| `adapter` | string | Only on `session_start`: the release the adapter comes from, for example `0.2.0`, or `source` for a copy from a git checkout. The extension ignores it; `glanceagent doctor` reads it. |
+
+## Versions
+
+The hook, the plugin and the extension are installed separately, so an older one
+can meet a newer one. `v` says whether they understand each other. It changes only
+when they do not.
+
+| Change | Schema version |
+| --- | --- |
+| A new optional field that an older extension can ignore | stays |
+| A new kind, when the state is still right without that line | stays |
+| Other words in `detail`, `tool` or `title` | stays |
+| A field or kind is removed, renamed, or changes its type or meaning | goes up |
+| A new field or kind without which the state would be wrong | goes up |
+
+| Who is older | Same `v` | Different `v` |
+| --- | --- | --- |
+| The extension | Ignores fields it does not know and drops lines of a kind it does not know. Everything else works. | Drops every line of that adapter. |
+| The adapter | Missing optional fields count as empty. Everything works. | Drops every line of that adapter. |
+
+When a new line is dropped because of its `v`, the extension shows one ordinary
+notification per login that says which side is older and what to do. Lines from
+before the extension started do not count: they say nothing about what is
+installed now. `glanceagent doctor` compares the installed parts and names the
+older one.
+
+To raise the version, change `SCHEMA_VERSION` in `lib/core/model.js` and in both
+adapters in the same commit. The release version is not part of this: the build
+writes it into all three, and a different release with the same `v` still works.
 
 ## Kinds and their sources
 

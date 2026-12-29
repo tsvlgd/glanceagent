@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath, pathToFileURL} from 'node:url';
-import {mapEvent, createTracker, createRegistry, oneLine, commandLine} from '../../adapters/opencode/glanceagent.js';
+import {mapEvent, createTracker, createRegistry, createWriter, oneLine, commandLine} from '../../adapters/opencode/glanceagent.js';
 
 const kinds = (events, tr = createTracker()) => events.flatMap(e => mapEvent(e, tr)).map(p => `${p.session}:${p.kind}`);
 
@@ -278,4 +278,16 @@ test('text OpenCode submits by itself is not shown as typed (captured from 2.3.0
     assert.equal(prompt({type: 'user', payload: {text}}), 'Message from another agent');
     assert.equal(prompt({type: 'synthetic', payload: {text: 'something else'}}), '');
     assert.equal(prompt({type: 'user', payload: {text: 'why does <subagent> fail'}}), 'why does <subagent> fail');
+});
+
+test('the first report of a session names the version of the plugin', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'glanceagent-'));
+    try {
+        const reg = createRegistry({writer: createWriter({dir})});
+        reg.handle({type: 'session.execution.started', data: {sessionID: 's'}});
+        const rows = fs.readFileSync(path.join(dir, 'opencode--s.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
+        assert.deepEqual(rows.map(r => [r.v, r.kind, r.adapter]), [[1, 'session_start', 'source'], [1, 'prompt', undefined]]);
+    } finally {
+        fs.rmSync(dir, {recursive: true});
+    }
 });

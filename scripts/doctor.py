@@ -5,10 +5,11 @@
 
 Walks the chain in order: GNOME, the extension, each agent's adapter, the
 reports they write, and whether the extension is reading them. Read only. It
-looks at file names and times in the report folder, never at their content, so
-its output is safe to paste into a bug report. To test an agent's hook it runs the
-command registered in the agent's settings, with a made up event and a throwaway
-folder. Exit status 1 when something is broken. Stdlib only.
+looks at names, times and version numbers in the report folder and never shows
+anything else from it, so its output is safe to paste into a bug report. To test
+an agent's hook it runs the command registered in the agent's settings, with a
+made up event and a throwaway folder. Exit status 1 when something is broken.
+Stdlib only.
 
 Test hooks: AIMON_SPOOL_DIR (report folder) and AIMON_PROC_DIR (/proc).
 """
@@ -41,6 +42,8 @@ OLD_NAME = "ai-activity-monitor"  # what everything on disk was called before
 # GNOME Shell's ExtensionState values.
 ACTIVE, INACTIVE, ERROR, OUT_OF_DATE = 1, 2, 3, 4
 RELOGIN = "Log out and back in."
+DOWNLOAD = "Download the newest GlanceAgent from https://github.com/tsvlgd/glanceagent and run ./glanceagent install in its folder."
+SHIPPED = os.path.join(HERE, "..", "extension", UUID)  # the copy that comes with this file
 
 
 def shown_command():
@@ -246,11 +249,11 @@ def check_extension(report, out, ext_dir, in_place, metadata):
     return report.add("running", "broken", "The extension is loaded but not running.", RELOGIN)
 
 
-def hook_works(command):
-    """Run the registered command the way Claude Code does, writing to a throwaway folder.
+def hook_report(command):
+    """The report the registered command writes when run the way Claude Code does, or None.
 
-    A written report is the proof: the command also ends well when the hook
-    file is missing, so that it never blocks the agent.
+    It goes to a throwaway folder. A written report is the proof: the command
+    also ends well when the hook file is missing, so that it never blocks the agent.
     """
     payload = json.dumps({"hook_event_name": "SessionStart", "session_id": "doctor", "cwd": "/"})
     with tempfile.TemporaryDirectory() as tmp:
@@ -258,8 +261,12 @@ def hook_works(command):
             subprocess.run(["sh", "-c", command], input=payload, capture_output=True, text=True, timeout=10,
                            env={**os.environ, "AIMON_SPOOL_DIR": tmp})
         except (OSError, subprocess.TimeoutExpired):
-            return False
-        return any(n.endswith(".jsonl") for n in os.listdir(tmp))
+            return None
+        for name in os.listdir(tmp):
+            if name.endswith(".jsonl"):
+                rows = report_rows(os.path.join(tmp, name))
+                return rows[-1] if rows else {}
+    return None
 
 
 def hook_files(command):
@@ -272,15 +279,15 @@ def hook_files(command):
 
 
 def check_claude(report):
-    """(connected, when the hook file was installed)"""
+    """(connected, when the hook file was installed, a report it wrote)"""
     if not (shutil.which("claude") or os.path.isdir(CLAUDE_DIR)):
         report.add("claude", "skipped", "Claude Code was not found on this computer.")
-        return None, None
+        return None, None, None
     fix = f"Connect it: {CMD} install --claude"
 
     def broken(text, how=fix):
         report.add("claude", "broken", text, how)
-        return False, None
+        return False, None, None
 
     settings_path = os.path.join(CLAUDE_DIR, "settings.json")
     try:
@@ -308,7 +315,8 @@ def check_claude(report):
     files = [f for c in commands for f in hook_files(c)]
     if any(not os.path.exists(f) for f in files):
         return broken("Claude Code is not connected: its settings name a hook file that is missing.")
-    if not all(hook_works(c) for c in commands):
+    written = [hook_report(c) for c in commands]
+    if None in written:
         return broken("The Claude Code hook does not run on this computer.",
                       "Check that python3 works: python3 --version (3.9 or newer)")
     if missing:
@@ -316,7 +324,7 @@ def check_claude(report):
                    f"Run install again to add that: {CMD} install --claude")
     else:
         report.add("claude", "ok", "Claude Code is connected, and a test report was written.")
-    return True, max((os.stat(f).st_mtime for f in files), default=None)
+    return True, max((os.stat(f).st_mtime for f in files), default=None), written[0]
 
 
 def check_opencode(report):
@@ -343,6 +351,146 @@ def agent_version(name):
         return None
     m = re.search(r"\d+(\.\d+)+", run(name, "--version") or "")
     return m.group(0) if m else None
+
+
+def report_rows(path):
+    """The reports in a file, oldest first. Only for version numbers: never show their text."""
+    rows = []
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(row, dict):
+                    rows.append(row)
+    except OSError:
+        pass
+    return rows
+
+
+def source_value(path, pattern):
+    """What a line of an installed file says, or None."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            m = re.search(pattern, fh.read(), re.M)
+    except OSError:
+        return None
+    return m.group(1) if m else None
+
+
+def schema_of(ext_dir):
+    """The version of the report format an extension reads."""
+    found = source_value(os.path.join(ext_dir or "", "lib", "core", "model.js"), r"^export const SCHEMA_VERSION = (\d+);")
+    return int(found) if found else None
+
+
+def plugin_part():
+    """(report format, version) of the installed OpenCode plugin; None where it does not say."""
+    schema = source_value(PLUGIN, r"^const SCHEMA_VERSION = (\d+);")
+    return int(schema) if schema else None, source_value(PLUGIN, r"^const VERSION = '([^']*)'")
+
+
+def running_plugin():
+    """(report format, version) of the plugin a running OpenCode has loaded.
+
+    OpenCode keeps the plugin it started with. The newest report whose writer
+    still runs tells which one that is; (None, None) when there is none.
+    """
+    best, found = 0, (None, None)
+    alive = set(processes("opencode", "opencode.exe"))
+    folder = spool_dir()
+    try:
+        names = [n for n in os.listdir(folder) if n.startswith("opencode--") and n.endswith(".jsonl")]
+    except OSError:
+        return found
+    for name in names:
+        for row in report_rows(os.path.join(folder, name)):
+            pid, ts = str(row.get("pid")), row.get("ts")
+            if row.get("kind") != "session_start" or pid not in alive or not isinstance(ts, (int, float)):
+                continue
+            if ts > best and (started_at(pid) or 0) <= ts + 1:  # else the number belongs to a new process now
+                best, found = ts, part_of(row)
+    return found
+
+
+def part_of(row):
+    """(report format, version) from a report."""
+    schema, version = row.get("v"), row.get("adapter")
+    return schema if type(schema) is int else None, version if isinstance(version, str) else None
+
+
+def release_order(version):
+    """A sort key, or None for a copy whose age its name does not tell: a source copy or a build between releases."""
+    m = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?: (.+))?", version or "")
+    if not m or (m.group(4) or "").startswith("dev"):
+        return None
+    before = [(0, int(p), "") if p.isdigit() else (1, 0, p) for p in re.split(r"[ .]", m.group(4) or "") if p]
+    return tuple(map(int, m.group(1, 2, 3))), not before, before
+
+
+def check_versions(report, ext_dir, metadata, parts):
+    """Do the hook and the plugin fit the extension? They are installed separately.
+
+    parts: {name: (report format, version)}. Another format breaks the
+    connection. Another version of the same format still works, so that is only
+    worth an update. What a part does not say is not guessed.
+    """
+    schema, version = schema_of(ext_dir), metadata.get("version-name")
+    try:
+        shipped = read_json(os.path.join(SHIPPED, "metadata.json")).get("version-name")
+    except (OSError, ValueError):
+        shipped = None
+    told = {}  # the same thing about two parts is one line
+    fits = 0
+    for name, (part_schema, part_version) in parts.items():
+        if None not in (schema, part_schema) and schema != part_schema:
+            newest = max(schema, part_schema)
+            told.setdefault(("broken", part_schema > schema, schema_of(SHIPPED) == newest), []).append((name, part_version))
+            continue
+        if not (version and part_version) or part_version == "source":
+            continue
+        if version == part_version:
+            fits += 1
+            continue
+        mine, its = release_order(version), release_order(part_version)
+        if mine is None or its is None:
+            told.setdefault(("update", None, shipped in (version, part_version)), []).append((name, part_version))
+        else:
+            told.setdefault(("update", its > mine, shipped == (part_version if its > mine else version)), []).append((name, part_version))
+    for (status, extension_older, here), found in told.items():
+        known = version and all(v and v != "source" for _, v in found)
+        extension = f"The extension ({version})" if known else "The extension"
+        names = " and ".join(f"the {n} ({v})" if known else f"the {n}" for n, v in found)
+        many = len(found) > 1
+        if extension_older is None:
+            text = f"{extension} and {names} come from different builds."
+        elif extension_older:
+            text = f"{extension} is older than {names}"
+            text += f" and cannot read {'their' if many else 'its'} reports." if status == "broken" else "."
+        else:
+            text = f"{names[0].upper()}{names[1:]} {'are' if many else 'is'} older than {extension[0].lower()}{extension[1:]}"
+            text += f", which cannot read {'their' if many else 'its'} reports." if status == "broken" else "."
+        fix = INSTALL if here else DOWNLOAD
+        report.add("versions", status, text, f"{fix}{'' if fix.endswith('.') else '.'} Then log out and back in." if extension_older is not False else fix)
+    if parts and fits == len(parts):
+        report.add("versions", "ok", "All installed parts have the same version.")
+
+
+def check_running_plugin(report, ext_dir):
+    """OpenCode may still run the plugin it had before an update."""
+    installed, running = plugin_part(), running_plugin()
+    if running == (None, None) or installed == (None, None):
+        return
+    schema = schema_of(ext_dir)
+    dropped = None not in (schema, running[0]) and running[0] != schema == installed[0]
+    # A plugin that names no version is from before plugins did.
+    if dropped or (installed[1] and running[1] != installed[1]):
+        report.add("opencode-running", "broken" if dropped else "update",
+                   "OpenCode still runs another copy of the plugin than the installed one"
+                   + (", and the extension cannot read its reports." if dropped else "."),
+                   "Restart OpenCode and its background server.")
 
 
 def check_reports(report, agents):
@@ -431,7 +579,7 @@ def diagnose():
     answer = ask_gnome()
     ext_dir, in_place = find_extension(answer)
     installed, shipped = {}, {}
-    for base, found in ((ext_dir, installed), (os.path.join(HERE, "..", "extension", UUID), shipped)):
+    for base, found in ((ext_dir, installed), (SHIPPED, shipped)):
         try:
             found.update(read_json(os.path.join(base, "metadata.json")) if base else {})
         except (OSError, ValueError):
@@ -445,8 +593,16 @@ def diagnose():
         collect_versions(report, installed)
         return report
     running = check_extension(report, answer, ext_dir, in_place, installed)
-    claude, hook_since = check_claude(report)
+    claude, hook_since, hook_wrote = check_claude(report)
     opencode, plugin_since = check_opencode(report)
+    parts = {}
+    if claude:
+        parts["Claude Code hook"] = part_of(hook_wrote)
+    if opencode:
+        parts["OpenCode plugin"] = plugin_part()
+    check_versions(report, ext_dir, installed, parts)
+    if opencode:
+        check_running_plugin(report, ext_dir)
     if claude is None and opencode is None:
         report.add("agents", "broken", "No supported agent was found.", f"Install Claude Code or OpenCode, then: {CMD} install")
     folder = check_reports(report, [
@@ -466,7 +622,7 @@ def diagnose():
     return report
 
 
-LABEL = {"ok": "ok", "broken": "BROKEN", "waiting": "waiting", "unknown": "unknown", "skipped": "skipped"}
+LABEL = {"ok": "ok", "broken": "BROKEN", "update": "update", "waiting": "waiting", "unknown": "unknown", "skipped": "skipped"}
 
 
 def main(argv):
@@ -493,6 +649,8 @@ def main(argv):
         print(f"{len(broken)} thing{'s' if len(broken) > 1 else ''} to fix. Start with the first one.")
     elif any(c["id"] == "running" and c["status"] == "waiting" for c in report.checks):
         print("Nothing broken was found. Log out and back in to be sure that the newest version runs.")
+    elif report.has("update"):
+        print("Nothing broken was found, but not all parts have the same version. See the line marked update.")
     elif report.has("unknown"):
         print("Nothing broken was found, but not everything could be checked. See the lines marked unknown.")
     elif reporting:

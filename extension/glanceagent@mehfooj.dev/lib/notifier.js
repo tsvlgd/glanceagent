@@ -124,6 +124,23 @@ export class Notifier {
         source.addNotification(n);
     }
 
+    // An agent reports in a format this version cannot read, so its sessions are
+    // missing. An ordinary notification: Do Not Disturb and fullscreen hold it back.
+    tellMismatch({provider, newer}) {
+        const {name} = providerInfo(provider);
+        const doctor = '~/.local/bin/glanceagent doctor';
+        const source = this._ensureSource();
+        source.addNotification(new MessageTray.Notification({
+            source,
+            title: `${name} sessions cannot be shown`,
+            body: newer
+                ? `The top bar part of GlanceAgent is older. Log out and back in. If that does not help, run: ${doctor}`
+                : `The ${name} part of GlanceAgent is older. To see how to update it, run: ${doctor}`,
+            gicon: this._icon(provider),
+            urgency: MessageTray.Urgency.NORMAL,
+        }));
+    }
+
     // Approval notifications are stale once the agent moves on.
     withdraw(sessionKey, kinds = null) {
         const n = this._bySession.get(sessionKey);

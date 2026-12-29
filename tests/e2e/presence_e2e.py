@@ -416,6 +416,22 @@ for p in (one, elsewhere):
 for s in (OA, OB, *(f"other{i}-{RUN}" for i in range(len(others)))):
     emit_oc(s, "session_end", WORK, reason="other")
 
+# O. Reports in a format this version cannot read: said once, not at every report.
+def unreadable(st):
+    return [t for src in st["notifications"] for t in src["items"] if "cannot be shown" in t]
+
+ctl("tray-clear"); time.sleep(0.2)
+odd = f"odd-{RUN}"
+emit(odd, "prompt", v=2)
+check("O unknown format: said in a notification", wait_for(lambda st: unreadable(st) == ["Claude Code sessions cannot be shown"]), state()["notifications"])
+check("O unknown format: says what to do", any("Log out and back in" in b and "glanceagent doctor" in b for b in bodies(state())), bodies(state()))
+ctl("tray-clear"); time.sleep(0.2)
+emit(odd, "turn_complete", v=2)
+emit(S2, "prompt", detail="x", pid=PID[S2], title=T2)  # a line that is read shows that the one before was, too
+wait_state(S2, "working"); time.sleep(0.5)
+check("O unknown format: said only once", not unreadable(state()), state()["notifications"])
+os.unlink(os.path.join(SPOOL, f"claude-code--{odd}.jsonl"))
+
 # O. The shell hangs for a moment while the icon moves. It must carry on from
 # where it was: an icon far away blanks the whole top bar.
 emit(S1, "prompt", detail="go on", title=T1); wait_state(S1, "working")

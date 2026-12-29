@@ -22,6 +22,12 @@ every adapter keeps. The events are listed in [EVENTS.md](EVENTS.md).
    approval also `permission`, and an event that shows the answer.
 6. **Name what waits.** Send `request` when the agent gives a prompt an id, and
    `agent` for a subagent. Mark a vague reminder with `notice`.
+7. **Say which version you are.** Send the schema version in `v` on every line and
+   your own release in `adapter` on `session_start`. Keep the release in a
+   constant with the value `source`, never in a file that has to be read for an
+   event. `scripts/build_release.py` replaces it; add your file to `ADAPTERS` there.
+   What may change without a new schema version is in
+   [EVENTS.md](EVENTS.md#versions).
 
 ## Add one
 
@@ -64,5 +70,6 @@ true.
 | Silent, always succeeds, bounded wait | `EndToEndProcessTests` in `tests/python/test_claude_hook.py` |
 | Secrets removed the same way everywhere | `tests/redaction_vectors.json` |
 | Nothing lost with many writers | `ConcurrencyTests` in `tests/python/test_claude_hook.py` |
+| Every part of a release has the same version | `test_every_part_has_the_same_version` in `tests/python/test_release.py` |
 | Real sessions give the right states and texts, and every session ends | `tests/integration/conformance.test.js` |
 | Rare and older cases | `tests/integration/contract.test.js` |

@@ -124,6 +124,10 @@ class EndToEndProcessTests(unittest.TestCase):
             line = json.loads(open(os.path.join(spool, files[0])).read().strip())
             self.assertEqual(line["kind"], "session_start")
             self.assertEqual(line["v"], 1)
+            self.assertEqual(line["adapter"], "source")
+            self.run_hook(p("UserPromptSubmit", prompt="x"), spool)
+            with open(os.path.join(spool, files[0])) as fh:
+                self.assertNotIn("adapter", json.loads(fh.readlines()[-1]))  # once per session is enough
 
     def test_a_stuck_lock_cannot_hold_up_the_agent(self):
         with tempfile.TemporaryDirectory() as d:
