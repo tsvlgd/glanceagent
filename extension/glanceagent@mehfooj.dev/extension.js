@@ -26,6 +26,7 @@ import {UnreadableQuestions} from './lib/core/unreadable.js';
 import {PanelIndicators} from './lib/ui/panel.js';
 
 const LIVENESS_SECONDS = 4;
+const BAR_CHECK_SECONDS = 4;
 const DECAY_SECONDS = 15;
 const ENDED_LINGER_MS = 2500;
 const NO_PID_STALE_SECONDS = 12 * 3600;
@@ -115,6 +116,11 @@ export default class AiActivityMonitorExtension extends Extension {
 
         this._livenessId = GLib.timeout_add_seconds(GLib.PRIORITY_LOW, LIVENESS_SECONDS, () => {
             this._checkLiveness(false);
+            return GLib.SOURCE_CONTINUE;
+        });
+        // Not at low priority like the sweep above: a broken animation keeps the
+        // shell so busy that a low priority timer never runs.
+        this._barId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, BAR_CHECK_SECONDS, () => {
             this._checkBar();
             return GLib.SOURCE_CONTINUE;
         });
@@ -149,12 +155,12 @@ export default class AiActivityMonitorExtension extends Extension {
     }
 
     disable() {
-        for (const id of [this._livenessId, this._decayId, this._renderId, this._remindId, ...this._pruneTimers.values()]) {
+        for (const id of [this._livenessId, this._barId, this._decayId, this._renderId, this._remindId, ...this._pruneTimers.values()]) {
             if (id)
                 GLib.source_remove(id);
         }
         this._pruneTimers.clear();
-        this._livenessId = this._decayId = this._renderId = this._remindId = 0;
+        this._livenessId = this._barId = this._decayId = this._renderId = this._remindId = 0;
         this._settings.disconnect(this._settingsId);
         St.Settings.get().disconnect(this._animId);
         global.display.disconnect(this._focusId);
@@ -212,13 +218,13 @@ export default class AiActivityMonitorExtension extends Extension {
                 this._settings.set_value(key, GLib.Variant.parse(null, text, null, null));
                 return {[key]: this._settings.get_value(key).print(true)};
             },
-            // Put an icon where no icon can be, as a failed animation would.
-            misplaceIcon: provider => {
+            // The kind of animation that a stall breaks (lib/ui/motion.js), on an icon.
+            riskyMotion: provider => {
                 const icon = this._panel.iconFor(provider);
                 if (!icon)
                     return {error: `no icon for ${provider}`};
-                icon.icon.translation_y = -1e15;
-                return {offset: icon.offset};
+                icon.icon.ease({translation_y: -3, duration: 380, repeatCount: -1, autoReverse: true});
+                return {moving: icon.moving};
             },
             // Shorter waits, so that a check does not take minutes.
             setTiming: (remind, detach) => {
@@ -230,13 +236,14 @@ export default class AiActivityMonitorExtension extends Extension {
             dump: () => ({
                 panelBoxes: Object.fromEntries(['_leftBox', '_centerBox', '_rightBox'].map(b => [b, rect(Main.panel[b])])),
                 previewRect: rect(this._preview.actor),
+                barFailures,
                 monitors: Main.layoutManager.monitors.map(m => ({x: m.x, y: m.y, w: m.width, h: m.height})),
                 input: {modalCount: Main.modalCount, grabActor: String(global.stage.get_grab_actor?.() ?? null),
                     dateMenuOpen: Main.panel.statusArea.dateMenu?.menu?.isOpen ?? null},
                 panel: this._panel.icons.map(i => ({provider: i.provider, motion: i.motion, hops: i.hops, moving: i.moving, offset: i.offset, rect: rect(i.button),
                     count: i.count.visible ? i.count.text : null,
                     bubble: i.bubble.visible ? i.bubble.text : null, tooltip: i.tooltip.visible})),
-                tiles: this._indicators.tiles.map(t => ({provider: t.provider, shown: t.shown, bouncing: t.bouncing, motion: t.motion, hops: t.hops, moving: t.moving,
+                tiles: this._indicators.tiles.map(t => ({provider: t.provider, shown: t.shown, bouncing: t.bouncing, motion: t.motion, hops: t.hops, moving: t.moving, offset: t.offset,
                     covered: this._desktop.isCovered(t.rect), rect: rect(t.wrapper), tooltip: t.tooltip.visible,
                     bubble: t.bubble.visible ? t.bubble.text : null})),
                 buttons: Object.fromEntries([...this._preview.actionButtons].map(([k, b]) => [k, rect(b)])),
@@ -489,7 +496,11 @@ export default class AiActivityMonitorExtension extends Extension {
         console.warn(`GlanceAgent: an icon was drawn at an impossible place; the top bar icons were ${again ? 'reset' : 'removed until the next login'}.`);
         this._preview.close(); // it may hang from one of these icons
         this._panel.render(new Map(), {animate: false});
-        this._scheduleRender();
+        this._render();
+        if (barFailures === 2) {
+            this._notifier.notice('GlanceAgent took its icons out of the top bar',
+                'They were not drawn correctly and could have hidden the whole bar. Notifications from your agents still work. Log out and in to bring the icons back.');
+        }
     }
 
     // Shared server providers: is a client process still in the session dir?

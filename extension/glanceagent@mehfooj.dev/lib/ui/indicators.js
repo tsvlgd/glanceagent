@@ -269,6 +269,11 @@ class ProviderTile {
         return this._motion.hops;
     }
 
+    // Vertical shift by the motion (test harness only).
+    get offset() {
+        return this.button.translation_y;
+    }
+
     get moving() {
         return this._motion.active;
     }

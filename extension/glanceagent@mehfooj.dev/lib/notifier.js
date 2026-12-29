@@ -23,6 +23,7 @@ export class Notifier {
         this._onFocus = onFocus;
         this._getThrough = getThrough;
         this._source = null;
+        this._noticeSource = this._noticeAside = null;
         this._bySession = new Map();
         this._kinds = new Map();
     }
@@ -113,6 +114,8 @@ export class Notifier {
 
     // Make the one notification of this key. The caller adds it to the source.
     _post(key, kind, props) {
+        if (kind === NotifyKind.APPROVAL || kind === NotifyKind.INPUT)
+            this._noticeAside?.();
         // Replace first, then acquire the source: removing a source's last
         // notification destroys the source itself (GNOME 46), so taking the
         // source before the replace would add the new one to a dead source.
@@ -159,6 +162,26 @@ export class Notifier {
         this.withdraw(mismatchKey(provider), [NotifyKind.APPROVAL, NotifyKind.INPUT]);
     }
 
+    // About GlanceAgent itself. From a source of its own: a source keeps only
+    // three notifications, and this one must not push out an approval.
+    notice(title, body, {quiet = false} = {}) {
+        this._noticeSource?.destroy();
+        const icon = new Gio.ThemedIcon({name: 'utilities-terminal-symbolic'});
+        const source = new MessageTray.Source({title: 'GlanceAgent', icon});
+        source.connect('destroy', () => {
+            if (this._noticeSource === source)
+                this._noticeSource = this._noticeAside = null;
+        });
+        this._noticeSource = source;
+        // GNOME leaves a banner up until the user is back, and the next one waits
+        // behind it. An approval must not, so the notice then moves to the list.
+        this._noticeAside = quiet ? null : () => this.notice(title, body, {quiet: true});
+        Main.messageTray.add(source);
+        const n = new MessageTray.Notification({source, title, body, gicon: icon});
+        n.acknowledged = quiet; // no banner
+        source.addNotification(n);
+    }
+
     // Approval notifications are stale once the agent moves on.
     withdraw(sessionKey, kinds = null) {
         const n = this._bySession.get(sessionKey);
@@ -170,6 +193,7 @@ export class Notifier {
     }
 
     destroy() {
+        this._noticeSource?.destroy();
         this._source?.destroy();
         this._source = null;
         this._bySession.clear();
