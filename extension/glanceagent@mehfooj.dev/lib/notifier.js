@@ -11,6 +11,12 @@ import {NotifyKind} from './core/policy.js';
 import {formatDuration} from './core/model.js';
 import {providerInfo} from './providers.js';
 
+const MISMATCH = 'mismatch';
+// Never a session key: those start with the agent's id, which has no space.
+const mismatchKey = provider => `mismatch ${provider}`;
+
+const waitingTitle = (name, input) => (input ? `${name} is waiting for input` : `${name} needs your approval`);
+
 export class Notifier {
     constructor(extensionDir, {onFocus, getThrough}) {
         this._dir = extensionDir;
@@ -48,7 +54,7 @@ export class Notifier {
         const name = providerInfo(session.provider).name;
         const dir = session.projectDir || session.cwd;
         return {
-            title: session.waitingKind === 'input' ? `${name} is waiting for input` : `${name} needs your approval`,
+            title: waitingTitle(name, session.waitingKind === 'input'),
             body: `${session.detail}${dir ? `\n${GLib.path_get_basename(dir)}` : ''}`,
         };
     }
@@ -99,53 +105,58 @@ export class Notifier {
             return;
         }
 
+        const n = this._post(session.key, decision.kind, {title, body, gicon: this._icon(session.provider), urgency: this._urgency(decision)});
+        if (decision.kind !== NotifyKind.TERMINATED)
+            n.addAction('Focus terminal', () => this._onFocus(session.key));
+        this._source.addNotification(n);
+    }
+
+    // Make the one notification of this key. The caller adds it to the source.
+    _post(key, kind, props) {
         // Replace first, then acquire the source: removing a source's last
         // notification destroys the source itself (GNOME 46), so taking the
         // source before the replace would add the new one to a dead source.
-        this._bySession.get(session.key)?.destroy();
-        const source = this._ensureSource();
-        const n = new MessageTray.Notification({
-            source,
-            title,
-            body,
-            gicon: this._icon(session.provider),
-            urgency: this._urgency(decision),
-        });
-        if (decision.kind !== NotifyKind.TERMINATED)
-            n.addAction('Focus terminal', () => this._onFocus(session.key));
+        this._bySession.get(key)?.destroy();
+        const n = new MessageTray.Notification({source: this._ensureSource(), ...props});
         n.connect('destroy', () => {
-            if (this._bySession.get(session.key) === n) {
-                this._bySession.delete(session.key);
-                this._kinds.delete(session.key);
+            if (this._bySession.get(key) === n) {
+                this._bySession.delete(key);
+                this._kinds.delete(key);
             }
         });
-        this._bySession.set(session.key, n);
-        this._kinds.set(session.key, decision.kind);
-        source.addNotification(n);
+        this._bySession.set(key, n);
+        this._kinds.set(key, kind);
+        return n;
     }
 
     // An agent reports in a format this version cannot read, so its sessions are
-    // missing. An ordinary notification: Do Not Disturb and fullscreen hold it back.
+    // missing. One notification per agent, replaced in place.
+    // kind: APPROVAL or INPUT when it waits for the user, with the urgency of any
+    // other question; null for an ordinary notification.
     // onUnseen: it went away, for example with the lock screen, and nobody saw it.
-    tellMismatch({provider, newer}, onUnseen) {
+    tellMismatch({provider, newer, kind}, onUnseen) {
         const {name} = providerInfo(provider);
         const doctor = '~/.local/bin/glanceagent doctor';
-        const source = this._ensureSource();
-        const n = new MessageTray.Notification({
-            source,
-            title: `${name} sessions cannot be shown`,
-            body: newer
-                ? `The top bar part of GlanceAgent is older. Log out and back in. If that does not help, run: ${doctor}`
-                : `The ${name} part of GlanceAgent is older. To see how to update it, run: ${doctor}`,
+        const fix = newer
+            ? `The top bar part of GlanceAgent is older. Log out and back in. If that does not help, run: ${doctor}`
+            : `The ${name} part of GlanceAgent is older. To see how to update it, run: ${doctor}`;
+        const n = this._post(mismatchKey(provider), kind ?? MISMATCH, {
+            title: kind ? waitingTitle(name, kind === NotifyKind.INPUT) : `${name} sessions cannot be shown`,
+            body: kind ? `Answer in its own window. The question cannot be shown here. ${fix}` : fix,
             gicon: this._icon(provider),
-            urgency: MessageTray.Urgency.NORMAL,
+            urgency: kind ? this._urgency({kind, urgent: true}) : MessageTray.Urgency.NORMAL,
         });
         // GNOME acknowledges a notification once its banner or the list showed it.
         n.connect('destroy', () => {
             if (!n.acknowledged)
                 onUnseen();
         });
-        source.addNotification(n);
+        this._source.addNotification(n);
+    }
+
+    // The question behind it was answered. The ordinary notification stays.
+    withdrawMismatch(provider) {
+        this.withdraw(mismatchKey(provider), [NotifyKind.APPROVAL, NotifyKind.INPUT]);
     }
 
     // Approval notifications are stale once the agent moves on.

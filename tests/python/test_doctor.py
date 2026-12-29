@@ -421,7 +421,7 @@ class DoctorTests(unittest.TestCase):
         self.opencode()
         self.plugin_is("0.2.0")
         first = json.dumps({"v": 1, "ts": time.time(), "kind": "session_start", "pid": 300, "adapter": "0.1.0"}) + "\n"
-        self.pc.report("opencode", '{"kind":"session_start","x":' + "[" * 100000 + "\n" + first)
+        self.pc.report("opencode", first + '{"kind":"session_start","x":' + "[" * 100000 + "\n")
         os.mkfifo(os.path.join(self.pc.spool, "opencode--pipe.jsonl"))
         os.symlink("/dev/zero", os.path.join(self.pc.spool, "opencode--zero.jsonl"))
         with open(os.path.join(self.pc.spool, "opencode--big.jsonl"), "w") as fh:
@@ -437,14 +437,43 @@ class DoctorTests(unittest.TestCase):
         self.pc.process(300, "opencode", age=60)
         self.assertIn("opencode-running", doctor(), "the good report is still found")
 
+    def test_many_full_report_files_do_not_take_long(self):
+        self.opencode()
+        self.plugin_is("0.2.0")
+        self.pc.process(300, "opencode", age=60)
+        row = json.dumps({"v": 1, "ts": time.time(), "kind": "session_start", "pid": 300, "adapter": "0.1.0"}) + "\n"
+        full = os.path.join(self.pc.spool, "opencode--0.jsonl")
+        with open(full, "w") as fh:
+            fh.write(row * (512 * 1024 // len(row)))
+        for i in range(1, 200):
+            os.link(full, os.path.join(self.pc.spool, f"opencode--{i}.jsonl"))
+        started = time.monotonic()
+        self.assertIn("opencode-running", self.doctor()[0])
+        self.assertLess(time.monotonic() - started, 5)
+
+    def test_odd_metadata(self):
+        path = os.path.join(self.pc.extension, "metadata.json")
+        with open(path) as fh:
+            meta = json.load(fh)
+        for value in (46, [["46", "x\x1b[31m"], {"a": 1}], "46", [46]):
+            with self.subTest(value):
+                self.pc.write_json(path, {**meta, "shell-version": value})
+                self.pc.command("gnome-shell", '#!/bin/bash\necho "GNOME Shell 45.2"\n')
+                self.assertIn("GNOME 46 to 51", self.doctor()[0]["gnome"]["fix"])
+        os.unlink(path)
+        os.mkfifo(path)
+        r = subprocess.run(["timeout", "20", self.pc.in_home(".local/bin/glanceagent"), "doctor", "--json"], env=self.pc.env, capture_output=True, text=True)
+        self.assertEqual(r.stderr, "")
+        checks = {c["id"]: c for c in json.loads(r.stdout)["checks"]}
+        self.assertIn("incomplete", checks["installed"]["text"])
+
     def test_an_old_plugin_in_one_of_two_servers(self):
         self.opencode()
         self.plugin_is("0.2.0")
-        rows = []
         for pid, version, ts in ((300, "0.1.0", time.time() - 30), (301, "0.2.0", time.time())):
             self.pc.process(pid, "opencode", age=60)
-            rows.append(json.dumps({"v": 1, "ts": ts, "kind": "session_start", "pid": pid, "adapter": version}) + "\n")
-        self.pc.report("opencode", "".join(rows))
+            with open(os.path.join(self.pc.spool, f"opencode--of-{pid}.jsonl"), "w") as fh:
+                fh.write(json.dumps({"v": 1, "ts": ts, "kind": "session_start", "pid": pid, "adapter": version}) + "\n")
         self.assertEqual(self.doctor()[0]["opencode-running"]["status"], "update")
 
     def test_opencode_still_runs_the_plugin_from_before_an_update(self):

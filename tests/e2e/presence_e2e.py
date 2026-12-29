@@ -416,7 +416,7 @@ for p in (one, elsewhere):
 for s in (OA, OB, *(f"other{i}-{RUN}" for i in range(len(others)))):
     emit_oc(s, "session_end", WORK, reason="other")
 
-# O. Reports in a format this version cannot read: said until it was on the
+# Q. Reports in a format this version cannot read: said until it was on the
 # screen, then not again. The lock screen empties the list just as tray-clear does.
 def unreadable(st):
     return [t for src in st["notifications"] for t in src["items"] if "cannot be shown" in t]
@@ -426,21 +426,41 @@ odd = f"odd-{RUN}"
 ctl("dnd", "on"); time.sleep(0.8)
 emit(odd, "prompt", v=2, provider="some-other-tool")
 time.sleep(0.5)
-check("O another tool's file: ignored", not unreadable(state()), state()["notifications"])
+check("Q another tool's file: ignored", not unreadable(state()), state()["notifications"])
 emit(odd, "prompt", v=2)
-check("O under Do Not Disturb: only in the list", wait_for(lambda st: unreadable(st)) and not banner("cannot be shown", 2), state()["notifications"])
+check("Q under Do Not Disturb: only in the list", wait_for(lambda st: unreadable(st)) and not banner("cannot be shown", 2), state()["notifications"])
 ctl("tray-clear"); time.sleep(0.2)
 ctl("dnd", "off"); time.sleep(0.5)
 emit(odd, "prompt", v=2)
-check("O nobody saw it: said again, with a banner", banner("cannot be shown"), state()["banner"])
-check("O unknown format: said in a notification", wait_for(lambda st: unreadable(st) == ["Claude Code sessions cannot be shown"]), state()["notifications"])
-check("O unknown format: says what to do", any("Log out and back in" in b and "glanceagent doctor" in b for b in bodies(state())), bodies(state()))
+check("Q nobody saw it: said again, with a banner", banner("cannot be shown"), state()["banner"])
+check("Q unknown format: said in a notification", wait_for(lambda st: unreadable(st) == ["Claude Code sessions cannot be shown"]), state()["notifications"])
+check("Q unknown format: says what to do", any("Log out and back in" in b and "glanceagent doctor" in b for b in bodies(state())), bodies(state()))
 ctl("tray-clear"); time.sleep(0.2)
 emit(odd, "turn_complete", v=2)
 emit(S2, "prompt", detail="x", pid=PID[S2], title=T2)  # a line that is read shows that the one before was, too
 wait_state(S2, "working"); time.sleep(0.5)
-check("O unknown format: said only once", not unreadable(state()), state()["notifications"])
-os.unlink(os.path.join(SPOOL, f"claude-code--{odd}.jsonl"))
+check("Q unknown format: said only once", not unreadable(state()), state()["notifications"])
+
+# R. A question in such a report gets through every time, though not its text.
+def held(st):
+    return [b for b in bodies(st) if "The question cannot be shown here" in b]
+
+ctl("tray-clear"); ctl("dnd", "on"); time.sleep(0.8)
+emit(odd, "permission", v=2, detail="secret words")
+check("R approval in an unknown format: shown under Do Not Disturb", banner("needs your approval"), state()["banner"])
+check("R its text is not shown", len(held(state())) == 1 and "secret words" not in json.dumps(state()["notifications"]), bodies(state()))
+odd2 = f"odd2-{RUN}"
+emit(odd2, "input_needed", v=2)
+check("R another question: replaces the first", banner("is waiting for input") and len(held(state())) == 1, bodies(state()))
+emit(odd2, "tool_end", v=2); emit(odd, "tool_end", v=2)
+check("R both answered: gone", wait_for(lambda st: not held(st) and not st["banner"]), state()["notifications"])
+ctl("set", "approvals-get-through", "false")
+emit(odd, "permission", v=2)
+check("R setting off: held back", wait_for(lambda st: held(st)) and not banner("needs your approval", 2), state()["banner"])
+emit(odd, "turn_complete", v=2)
+ctl("set", "approvals-get-through", "true"); ctl("dnd", "off"); ctl("tray-clear")
+for name in (odd, odd2):
+    os.unlink(os.path.join(SPOOL, f"claude-code--{name}.jsonl"))
 
 # O. The shell hangs for a moment while the icon moves. It must carry on from
 # where it was: an icon far away blanks the whole top bar.

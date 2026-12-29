@@ -45,7 +45,12 @@ when they do not.
 
 When a new line of a supported agent is dropped because of its `v`, the extension
 shows an ordinary notification that says which side is older and what to do. Once
-it was on the screen it does not come back until the next login. Lines from
+it was on the screen it does not come back until the next login. A dropped
+`permission` or `input_needed` is different: the agent waits for the user, so it
+gets the title, the urgency and the settings of any other question every time, but
+not its text. There is one such notification per agent, and it goes away when the
+question is settled. For this the names of these two kinds and the fields `session`,
+`agent` and `request` keep their meaning in every schema version. Lines from
 before the extension started do not count: they say nothing about what is
 installed now. `glanceagent doctor` compares the installed parts and names the
 older one.

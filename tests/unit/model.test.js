@@ -325,10 +325,13 @@ test('a notice never replaces the text of what waits', () => {
 test('a line of another schema version says who is older', () => {
     const st = new SessionStore();
     const line = (v, extra) => ev('prompt', {v, ...extra});
-    st.ingestLine(line(2));
-    assert.deepEqual(st.mismatch, {provider: 'claude-code', newer: true});
+    st.ingestLine(line(2, {detail: 'text', kind: 'permission', agent: 'a1', request: 7}));
+    assert.deepEqual(st.mismatch, {provider: 'claude-code', newer: true, kind: 'permission', session: 's1', agent: 'a1', request: '', notice: false},
+        'says what it is about, never its text');
     st.ingestLine(line(0));
-    assert.deepEqual(st.mismatch, {provider: 'claude-code', newer: false});
+    assert.equal(st.mismatch.newer, false);
+    st.ingestLine(line(2, {kind: 'no_such_kind'}));
+    assert.equal(st.mismatch.kind, '');
     // Anything else that is dropped is not about versions.
     for (const other of ['not json', line('2'), line(2, {provider: 'Bad Name'}), ev('new_kind'), 'null']) {
         st.ingestLine(other);
@@ -337,7 +340,7 @@ test('a line of another schema version says who is older', () => {
     st.ingestLine(line(2));
     st.ingestLine(ev('prompt'));
     assert.equal(st.mismatch, null, 'a line that fits clears it');
-    assert.equal(st.rejected, 8);
+    assert.equal(st.rejected, 9);
 });
 
 test('a newer adapter with the same schema version still works', () => {
