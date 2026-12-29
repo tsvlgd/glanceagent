@@ -169,8 +169,9 @@ export function newSession(event) {
         // What the main agent shows since its turn ended, {state, detail, seen, news};
         // null while it works. Its subagents may go on, but only their questions show.
         done: null,
-        // Whether this session has reported the end of a subagent or listed those that run.
-        tracked: false,
+        // Whether this session reports the end of a subagent or lists those that run.
+        // null until a turn has ended or a subagent was reported.
+        tracked: null,
         activeTools: 0,
         lastError: '',
         endReason: '',
@@ -260,10 +261,14 @@ function endTurn(s, state, detail, event, news = false) {
     for (const [key, p] of Object.entries(s.pending)) {
         const sure = key.includes('|') || Boolean(event.running?.includes(key));
         if (sure || event.running?.length !== 0)
-            open[key] = {...p, unsure: !sure};
+            open[key] = {...p, unsure: !sure && Boolean(event.running)};
     }
     s.turnBoundaryTs = event.ts;
-    s.tracked ||= Boolean(event.running);
+    // Only a completed turn is known to carry the list, a failed one may lack it.
+    if (event.running)
+        s.tracked = true;
+    else if (event.kind === Kind.TURN_COMPLETE)
+        s.tracked ??= false;
     s.done = {state, detail, seen: false, news};
     clearTurn(s);
     if (!keepSubagentPrompts(s, open, event.ts)) {
@@ -326,8 +331,8 @@ export function reduceSession(prev, event) {
         break;
 
     case Kind.PROMPT: {
-        // Unless subagents are tracked, a refusal may go unreported: the question ends here.
-        const open = Object.fromEntries(Object.entries(s.pending).filter(([key, p]) => key.includes('|') || (s.tracked && !p.unsure)));
+        // When subagents are known not to be tracked, a refusal goes unreported: the question ends here.
+        const open = Object.fromEntries(Object.entries(s.pending).filter(([key, p]) => key.includes('|') || (s.tracked !== false && !p.unsure)));
         s.turnStartedAt = event.ts;
         s.done = null;
         clearTurn(s);
@@ -411,7 +416,8 @@ export function reduceSession(prev, event) {
         break;
 
     case Kind.PERMISSION_RESOLVED:
-        s.tracked ||= Boolean(event.agent && !event.request);
+        if (event.agent && !event.request)
+            s.tracked = true;
         resolvePending(s, event, event.ts);
         break;
 

@@ -237,9 +237,44 @@ test('an approval of a subagent whose refusal nobody reported does not ask forev
     assert.equal(asks(ev('turn_complete', {running: [7]}), ev('prompt')), State.WORKING, 'a list that cannot be read is not an empty one');
     assert.equal(asks(ev('turn_complete', {running: [7]})), State.WAITING);
     assert.equal(asks(ev('turn_complete'), ev('prompt'), ev('turn_complete'), ev('permission', {agent: 'late'}), ev('prompt')), State.WORKING, 'this agent never lists them');
-    assert.equal(asks(ev('prompt')), State.WORKING, 'nothing tells yet whether a refusal is reported');
-    assert.equal(asks(ev('permission_resolved', {agent: 'other'}), ev('prompt')), State.WAITING, 'the end of a subagent is reported');
+    assert.equal(asks(ev('turn_error'), ev('prompt')), State.WAITING, 'a failed turn without a list proves nothing');
+    assert.equal(asks(ev('turn_error'), ev('prompt'), ev('permission', {agent: 'late'}), ev('prompt')), State.WAITING);
+    assert.equal(asks(ev('turn_error'), ev('prompt'), ev('turn_complete'), ev('prompt')), State.WORKING, 'until a turn completes without one');
+    assert.equal(asks(ev('turn_complete', {running: ['kid']}), ev('prompt'), ev('turn_error'), ev('prompt')), State.WAITING);
+    assert.equal(asks(ev('prompt'), ev('turn_complete'), ev('prompt')), State.WORKING, 'refused in the first turn: until the prompt after its end');
+    assert.equal(asks(ev('turn_complete', {running: ['kid']}), ev('turn_complete'), ev('prompt'), ev('permission', {agent: 'late'}), ev('prompt')), State.WAITING, 'one list is enough');
     assert.equal(asks(ev('turn_complete', {running: []}), ev('permission', {agent: 'late'}), ev('prompt')), State.WAITING, 'asked after the turn');
+});
+
+test('the end of a subagent shows that refusals are reported', () => {
+    const st = new SessionStore();
+    run(st, [ev('session_start'), ev('prompt'), ev('turn_complete'), ev('permission_resolved', {agent: 'other'}),
+        ev('prompt'), ev('permission', {agent: 'kid'}), ev('prompt')]);
+    assert.equal(st.get('claude-code:s1').state, State.WAITING);
+});
+
+test('a new prompt in the first turn keeps the approvals of subagents', () => {
+    for (const before of [[], [ev('permission'), ev('permission_resolved')], [ev('turn_interrupted'), ev('prompt')], [ev('idle_hint'), ev('prompt')]]) {
+        const st = new SessionStore();
+        const get = () => st.get('claude-code:s1');
+        run(st, [ev('session_start'), ev('prompt'), ...before, ev('permission', {agent: 'a', detail: 'Approve: ls'}),
+            ev('permission', {agent: 'b', detail: 'Approve: pwd'}), ev('prompt')]);
+        assert.equal(get().state, State.WAITING);
+        run(st, [ev('tool_end', {agent: 'a'})]);
+        assert.deepEqual([get().state, get().detail], [State.WAITING, 'Approve: pwd'], 'the other one still waits');
+        run(st, [ev('prompt')]);
+        assert.equal(get().state, State.WAITING);
+        run(st, [ev('tool_end', {agent: 'b'})]);
+        assert.equal(get().state, State.WORKING);
+    }
+});
+
+test('a single subagent keeps asking after a new prompt in the first turn', () => {
+    const st = new SessionStore();
+    run(st, [ev('session_start'), ev('prompt'), ev('permission', {agent: 'kid'}), ev('prompt')]);
+    assert.equal(st.get('claude-code:s1').state, State.WAITING);
+    run(st, [ev('tool_end', {agent: 'kid'})]);
+    assert.equal(st.get('claude-code:s1').state, State.WORKING);
 });
 
 test('what a subagent does after the main turn changes nothing and alerts nobody', () => {
