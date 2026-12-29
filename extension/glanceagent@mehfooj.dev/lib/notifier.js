@@ -126,11 +126,12 @@ export class Notifier {
 
     // An agent reports in a format this version cannot read, so its sessions are
     // missing. An ordinary notification: Do Not Disturb and fullscreen hold it back.
-    tellMismatch({provider, newer}) {
+    // onUnseen: it went away, for example with the lock screen, and nobody saw it.
+    tellMismatch({provider, newer}, onUnseen) {
         const {name} = providerInfo(provider);
         const doctor = '~/.local/bin/glanceagent doctor';
         const source = this._ensureSource();
-        source.addNotification(new MessageTray.Notification({
+        const n = new MessageTray.Notification({
             source,
             title: `${name} sessions cannot be shown`,
             body: newer
@@ -138,7 +139,13 @@ export class Notifier {
                 : `The ${name} part of GlanceAgent is older. To see how to update it, run: ${doctor}`,
             gicon: this._icon(provider),
             urgency: MessageTray.Urgency.NORMAL,
-        }));
+        });
+        // GNOME acknowledges a notification once its banner or the list showed it.
+        n.connect('destroy', () => {
+            if (!n.acknowledged)
+                onUnseen();
+        });
+        source.addNotification(n);
     }
 
     // Approval notifications are stale once the agent moves on.

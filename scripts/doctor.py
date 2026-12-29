@@ -20,6 +20,7 @@ import os
 import re
 import shlex
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -43,6 +44,8 @@ OLD_NAME = "ai-activity-monitor"  # what everything on disk was called before
 ACTIVE, INACTIVE, ERROR, OUT_OF_DATE = 1, 2, 3, 4
 RELOGIN = "Log out and back in."
 DOWNLOAD = "Download the newest GlanceAgent from https://github.com/tsvlgd/glanceagent and run ./glanceagent install in its folder."
+READ_MAX = 512 * 1024  # a report file is cut back at 256 KB
+REPORT_FILES_MAX = 200
 SHIPPED = os.path.join(HERE, "..", "extension", UUID)  # the copy that comes with this file
 
 
@@ -230,7 +233,7 @@ def check_extension(report, out, ext_dir, in_place, metadata):
     state = int(state.group(1))
     if state == ACTIVE:
         # GNOME reads the files once per login; an upgrade waits for the next one.
-        loaded, on_disk = answer_field(out, "version-name"), str(metadata.get("version-name") or "")
+        loaded, on_disk = safe_version(answer_field(out, "version-name")), metadata.get("version-name")
         if loaded != on_disk:
             report.versions["running"] = loaded or "an older copy"
             return report.add("running", "broken", "GNOME still runs the previous version of the extension.", RELOGIN)
@@ -264,7 +267,7 @@ def hook_report(command):
             return None
         for name in os.listdir(tmp):
             if name.endswith(".jsonl"):
-                rows = report_rows(os.path.join(tmp, name))
+                rows = session_starts(os.path.join(tmp, name))
                 return rows[-1] if rows else {}
     return None
 
@@ -353,144 +356,175 @@ def agent_version(name):
     return m.group(0) if m else None
 
 
-def report_rows(path):
-    """The reports in a file, oldest first. Only for version numbers: never show their text."""
-    rows = []
+def read_some(path, end=False):
+    """Up to READ_MAX bytes from the start or end of a regular file, or b"" when there is nothing to read.
+
+    A link, pipe or device in its place is not opened for reading: it could block or never end.
+    """
     try:
-        with open(path, encoding="utf-8", errors="replace") as fh:
-            for line in fh:
-                try:
-                    row = json.loads(line)
-                except ValueError:
-                    continue
-                if isinstance(row, dict):
-                    rows.append(row)
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | (os.O_NOFOLLOW if end else 0))
     except OSError:
-        pass
+        return b""
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            return b""
+        with open(fd, "rb", closefd=False) as fh:
+            fh.seek(max(0, st.st_size - READ_MAX) if end else 0)
+            return fh.read(READ_MAX)
+    except OSError:
+        return b""
+    finally:
+        os.close(fd)
+
+
+def session_starts(path):
+    """The session_start reports in a file, oldest first. Only for version numbers: never show their text."""
+    rows = []
+    for line in read_some(path, end=True).splitlines():
+        if b'"session_start"' not in line:
+            continue
+        try:
+            row = json.loads(line)
+        except (ValueError, RecursionError):
+            continue
+        if isinstance(row, dict) and row.get("kind") == "session_start":
+            rows.append(row)
     return rows
+
+
+def safe_version(value):
+    """A version that is fit to be shown, or None. Files can hold anything: long text, line breaks, terminal codes."""
+    return value if isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 ._+-]{0,31}", value) else None
 
 
 def source_value(path, pattern):
     """What a line of an installed file says, or None."""
-    try:
-        with open(path, encoding="utf-8", errors="replace") as fh:
-            m = re.search(pattern, fh.read(), re.M)
-    except OSError:
-        return None
+    m = re.search(pattern, read_some(path).decode("utf-8", "replace"), re.M)
     return m.group(1) if m else None
 
 
 def schema_of(ext_dir):
     """The version of the report format an extension reads."""
-    found = source_value(os.path.join(ext_dir or "", "lib", "core", "model.js"), r"^export const SCHEMA_VERSION = (\d+);")
+    found = source_value(os.path.join(ext_dir or "", "lib", "core", "model.js"), r"^export const SCHEMA_VERSION = ([0-9]{1,9});")
     return int(found) if found else None
 
 
 def plugin_part():
     """(report format, version) of the installed OpenCode plugin; None where it does not say."""
-    schema = source_value(PLUGIN, r"^const SCHEMA_VERSION = (\d+);")
-    return int(schema) if schema else None, source_value(PLUGIN, r"^const VERSION = '([^']*)'")
+    schema = source_value(PLUGIN, r"^const SCHEMA_VERSION = ([0-9]{1,9});")
+    return int(schema) if schema else None, safe_version(source_value(PLUGIN, r"^const VERSION = '([^']*)'"))
 
 
-def running_plugin():
-    """(report format, version) of the plugin a running OpenCode has loaded.
+def running_plugins():
+    """(report format, version) of the plugin in each running OpenCode that has reported.
 
-    OpenCode keeps the plugin it started with. The newest report whose writer
-    still runs tells which one that is; (None, None) when there is none.
+    OpenCode keeps the plugin it started with. The newest first report of a
+    session that a process wrote tells which one that is.
     """
-    best, found = 0, (None, None)
-    alive = set(processes("opencode", "opencode.exe"))
-    folder = spool_dir()
+    started = {pid: started_at(pid) or 0 for pid in processes("opencode", "opencode.exe")}
+    if not started:
+        return []
+    files = []
     try:
-        names = [n for n in os.listdir(folder) if n.startswith("opencode--") and n.endswith(".jsonl")]
+        for entry in os.scandir(spool_dir()):
+            if entry.name.startswith("opencode--") and entry.name.endswith(".jsonl") and entry.is_file(follow_symlinks=False):
+                files.append((entry.stat(follow_symlinks=False).st_mtime, entry.path))
     except OSError:
-        return found
-    for name in names:
-        for row in report_rows(os.path.join(folder, name)):
-            pid, ts = str(row.get("pid")), row.get("ts")
-            if row.get("kind") != "session_start" or pid not in alive or not isinstance(ts, (int, float)):
+        pass
+    newest = {}
+    # A file older than every running process cannot be theirs.
+    recent = sorted((f for f in files if f[0] >= min(started.values()) - 1), reverse=True)
+    for _, path in recent[:REPORT_FILES_MAX]:
+        for row in session_starts(path):
+            pid, ts = row.get("pid"), row.get("ts")
+            if type(pid) is not int or type(ts) not in (int, float):
                 continue
-            if ts > best and (started_at(pid) or 0) <= ts + 1:  # else the number belongs to a new process now
-                best, found = ts, part_of(row)
-    return found
+            pid = str(pid)
+            # Before the process started, its number belonged to another one.
+            if pid in started and ts >= started[pid] - 1 and ts > newest.get(pid, (0,))[0]:
+                newest[pid] = ts, part_of(row)
+    return [part for _, part in newest.values()]
 
 
 def part_of(row):
     """(report format, version) from a report."""
-    schema, version = row.get("v"), row.get("adapter")
-    return schema if type(schema) is int else None, version if isinstance(version, str) else None
+    schema = row.get("v")
+    return schema if type(schema) is int else None, safe_version(row.get("adapter"))
 
 
 def release_order(version):
     """A sort key, or None for a copy whose age its name does not tell: a source copy or a build between releases."""
-    m = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?: (.+))?", version or "")
+    m = re.fullmatch(r"([0-9]+)\.([0-9]+)\.([0-9]+)(?:[ -](.+))?", version or "")
     if not m or (m.group(4) or "").startswith("dev"):
         return None
-    before = [(0, int(p), "") if p.isdigit() else (1, 0, p) for p in re.split(r"[ .]", m.group(4) or "") if p]
+    before = [(0, int(p), "") if p.isdigit() else (1, 0, p) for p in re.findall(r"[0-9]+|[A-Za-z]+", m.group(4) or "")]
     return tuple(map(int, m.group(1, 2, 3))), not before, before
 
 
-def check_versions(report, ext_dir, metadata, parts):
+def not_older(version, other):
+    """Is a version surely not older than another one?"""
+    a, b = release_order(version), release_order(other)
+    return version == other or (a is not None and b is not None and a >= b)
+
+
+def check_versions(report, ext_dir, version, shipped, parts):
     """Do the hook and the plugin fit the extension? They are installed separately.
 
+    version, shipped: of the extension and of the copy the installer has.
     parts: {name: (report format, version)}. Another format breaks the
     connection. Another version of the same format still works, so that is only
     worth an update. What a part does not say is not guessed.
     """
-    schema, version = schema_of(ext_dir), metadata.get("version-name")
-    try:
-        shipped = read_json(os.path.join(SHIPPED, "metadata.json")).get("version-name")
-    except (OSError, ValueError):
-        shipped = None
+    schema, shipped_schema = schema_of(ext_dir), schema_of(SHIPPED)
+    keeps_extension = not_older(shipped, version)  # the installer would not put an older one in its place
     told = {}  # the same thing about two parts is one line
     fits = 0
     for name, (part_schema, part_version) in parts.items():
         if None not in (schema, part_schema) and schema != part_schema:
-            newest = max(schema, part_schema)
-            told.setdefault(("broken", part_schema > schema, schema_of(SHIPPED) == newest), []).append((name, part_version))
+            status, extension_older = "broken", part_schema > schema
+            installer_helps = shipped_schema == max(schema, part_schema)
+        elif not (version and part_version) or part_version == "source":
             continue
-        if not (version and part_version) or part_version == "source":
-            continue
-        if version == part_version:
+        elif version == part_version:
             fits += 1
             continue
-        mine, its = release_order(version), release_order(part_version)
-        if mine is None or its is None:
-            told.setdefault(("update", None, shipped in (version, part_version)), []).append((name, part_version))
         else:
-            told.setdefault(("update", its > mine, shipped == (part_version if its > mine else version)), []).append((name, part_version))
-    for (status, extension_older, here), found in told.items():
+            status, mine, its = "update", release_order(version), release_order(part_version)
+            extension_older = None if mine is None or its is None or mine == its else its > mine
+            installer_helps = not extension_older or not_older(shipped, part_version)
+        told.setdefault((status, extension_older, keeps_extension and installer_helps), []).append((name, part_version))
+    for (status, extension_older, installer_helps), found in told.items():
         known = version and all(v and v != "source" for _, v in found)
-        extension = f"The extension ({version})" if known else "The extension"
-        names = " and ".join(f"the {n} ({v})" if known else f"the {n}" for n, v in found)
-        many = len(found) > 1
+        extension = f"extension ({version})" if known else "extension"
+        names = [f"the {n} ({v})" if known else f"the {n}" for n, v in found]
+        their = "their" if len(found) > 1 else "its"
         if extension_older is None:
-            text = f"{extension} and {names} come from different builds."
+            text = f"{', '.join([f'The {extension}', *names[:-1]])} and {names[-1]} come from different builds."
         elif extension_older:
-            text = f"{extension} is older than {names}"
-            text += f" and cannot read {'their' if many else 'its'} reports." if status == "broken" else "."
+            text = f"The {extension} is older than {' and '.join(names)}"
+            text += f" and cannot read {their} reports." if status == "broken" else "."
         else:
-            text = f"{names[0].upper()}{names[1:]} {'are' if many else 'is'} older than {extension[0].lower()}{extension[1:]}"
-            text += f", which cannot read {'their' if many else 'its'} reports." if status == "broken" else "."
-        fix = INSTALL if here else DOWNLOAD
-        report.add("versions", status, text, f"{fix}{'' if fix.endswith('.') else '.'} Then log out and back in." if extension_older is not False else fix)
+            text = f"T{' and '.join(names)[1:]} {'are' if len(found) > 1 else 'is'} older than the {extension}"
+            text += f", which cannot read {their} reports." if status == "broken" else "."
+        fix = f"{INSTALL}." if installer_helps else DOWNLOAD
+        report.add("versions", status, text, fix if extension_older is False else f"{fix} Then log out and back in.")
     if parts and fits == len(parts):
         report.add("versions", "ok", "All installed parts have the same version.")
 
 
 def check_running_plugin(report, ext_dir):
     """OpenCode may still run the plugin it had before an update."""
-    installed, running = plugin_part(), running_plugin()
-    if running == (None, None) or installed == (None, None):
-        return
-    schema = schema_of(ext_dir)
-    dropped = None not in (schema, running[0]) and running[0] != schema == installed[0]
+    schema, installed = schema_of(ext_dir), plugin_part()
     # A plugin that names no version is from before plugins did.
-    if dropped or (installed[1] and running[1] != installed[1]):
-        report.add("opencode-running", "broken" if dropped else "update",
-                   "OpenCode still runs another copy of the plugin than the installed one"
-                   + (", and the extension cannot read its reports." if dropped else "."),
-                   "Restart OpenCode and its background server.")
+    others = [p for p in running_plugins() if (p[0] != installed[0] and None not in (p[0], installed[0])) or (installed[1] and p[1] != installed[1])]
+    if not others:
+        return
+    dropped = any(None not in (schema, p[0]) and p[0] != schema == installed[0] for p in others)
+    report.add("opencode-running", "broken" if dropped else "update",
+               "OpenCode still runs another copy of the plugin than the installed one"
+               + (", and the extension cannot read its reports." if dropped else "."),
+               "Restart OpenCode and its background server.")
 
 
 def check_reports(report, agents):
@@ -582,8 +616,10 @@ def diagnose():
     for base, found in ((ext_dir, installed), (SHIPPED, shipped)):
         try:
             found.update(read_json(os.path.join(base, "metadata.json")) if base else {})
-        except (OSError, ValueError):
+        except (OSError, ValueError, TypeError, RecursionError):
             pass
+        if found:
+            found["version-name"] = safe_version(found.get("version-name"))
     check_desktop(report)
     check_gnome(report, (installed or shipped).get("shell-version", []))
     if installed_under_old_name():
@@ -600,7 +636,7 @@ def diagnose():
         parts["Claude Code hook"] = part_of(hook_wrote)
     if opencode:
         parts["OpenCode plugin"] = plugin_part()
-    check_versions(report, ext_dir, installed, parts)
+    check_versions(report, ext_dir, installed.get("version-name"), shipped.get("version-name"), parts)
     if opencode:
         check_running_plugin(report, ext_dir)
     if claude is None and opencode is None:

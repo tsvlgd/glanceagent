@@ -416,13 +416,23 @@ for p in (one, elsewhere):
 for s in (OA, OB, *(f"other{i}-{RUN}" for i in range(len(others)))):
     emit_oc(s, "session_end", WORK, reason="other")
 
-# O. Reports in a format this version cannot read: said once, not at every report.
+# O. Reports in a format this version cannot read: said until it was on the
+# screen, then not again. The lock screen empties the list just as tray-clear does.
 def unreadable(st):
     return [t for src in st["notifications"] for t in src["items"] if "cannot be shown" in t]
 
 ctl("tray-clear"); time.sleep(0.2)
 odd = f"odd-{RUN}"
+ctl("dnd", "on"); time.sleep(0.8)
+emit(odd, "prompt", v=2, provider="some-other-tool")
+time.sleep(0.5)
+check("O another tool's file: ignored", not unreadable(state()), state()["notifications"])
 emit(odd, "prompt", v=2)
+check("O under Do Not Disturb: only in the list", wait_for(lambda st: unreadable(st)) and not banner("cannot be shown", 2), state()["notifications"])
+ctl("tray-clear"); time.sleep(0.2)
+ctl("dnd", "off"); time.sleep(0.5)
+emit(odd, "prompt", v=2)
+check("O nobody saw it: said again, with a banner", banner("cannot be shown"), state()["banner"])
 check("O unknown format: said in a notification", wait_for(lambda st: unreadable(st) == ["Claude Code sessions cannot be shown"]), state()["notifications"])
 check("O unknown format: says what to do", any("Log out and back in" in b and "glanceagent doctor" in b for b in bodies(state())), bodies(state()))
 ctl("tray-clear"); time.sleep(0.2)
