@@ -33,8 +33,10 @@ export function decideNotification(prev, next, ctx, policy = DEFAULT_POLICY) {
     if (prevState === next.state && !asksAnew && !(next.state === State.WAITING && prev.waitingKind !== next.waitingKind))
         return null;
 
-    // Back to a result that is no news: a subagent's question came in between.
-    if (next.acknowledged && (next.state === State.COMPLETED || next.state === State.ERROR))
+    // Back to a result from before a subagent's answer. It shows, but only an error
+    // that nobody was told about is worth a notification.
+    const isResult = next.state === State.COMPLETED || next.state === State.ERROR;
+    if (isResult && prev?.done && next.done === prev.done && !next.done.news)
         return null;
 
     let kind = null;

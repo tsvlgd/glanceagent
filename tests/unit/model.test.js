@@ -234,6 +234,11 @@ test('an approval of a subagent whose refusal nobody reported does not ask forev
     assert.equal(asks(ev('turn_complete', {running: ['kid']}), ev('prompt'), ev('turn_complete', {running: []})), State.COMPLETED);
     assert.equal(asks(ev('turn_complete'), ev('prompt')), State.WORKING, 'not known: until the next prompt');
     assert.equal(asks(ev('turn_complete', {running: ['other']}), ev('prompt')), State.WORKING);
+    assert.equal(asks(ev('turn_complete', {running: [7]}), ev('prompt')), State.WORKING, 'a list that cannot be read is not an empty one');
+    assert.equal(asks(ev('turn_complete', {running: [7]})), State.WAITING);
+    assert.equal(asks(ev('turn_complete'), ev('prompt'), ev('turn_complete'), ev('permission', {agent: 'late'}), ev('prompt')), State.WORKING, 'this agent never lists them');
+    assert.equal(asks(ev('prompt')), State.WORKING, 'nothing tells yet whether a refusal is reported');
+    assert.equal(asks(ev('permission_resolved', {agent: 'other'}), ev('prompt')), State.WAITING, 'the end of a subagent is reported');
     assert.equal(asks(ev('turn_complete', {running: []}), ev('permission', {agent: 'late'}), ev('prompt')), State.WAITING, 'asked after the turn');
 });
 
@@ -264,6 +269,63 @@ test('an error of the main agent is told once the subagent has its answer', () =
     run(st, [ev('session_start'), ev('prompt'), ev('permission', {agent: 'kid'}), ev('turn_error', {detail: 'overloaded'})]);
     const [r] = run(st, [ev('tool_end', {agent: 'kid'})]);
     assert.deepEqual([r.session.state, r.notify?.kind], [State.ERROR, 'error']);
+});
+
+test('a turn that ended behind a question shows its result after the answer, without a notification', () => {
+    const st = new SessionStore();
+    const get = () => st.get('claude-code:s1');
+    run(st, [ev('session_start'), ev('prompt'), ev('permission', {agent: 'kid'})]);
+    T += 60;
+    run(st, [ev('turn_complete', {running: ['kid']})]);
+    const [r] = run(st, [ev('tool_end', {agent: 'kid'})]);
+    assert.deepEqual([r.notify, get().state, Boolean(get().acknowledged)], [null, State.COMPLETED, false]);
+    assert.ok(st.acknowledge('claude-code:s1'), 'seen like any other result');
+});
+
+test('behind a finished turn, a second approval and an unexpected end still alert', () => {
+    const st = new SessionStore();
+    run(st, [ev('session_start'), ev('prompt'), ev('turn_complete', {running: ['a', 'b']}), ev('permission', {agent: 'a'})]);
+    st.acknowledge('claude-code:s1');
+    T += 60;
+    assert.equal(run(st, [ev('permission', {agent: 'b'})])[0].notify?.kind, 'approval');
+    assert.equal(st.markProcessGone('claude-code:s1', {now: T += 60}).notify?.kind, 'terminated');
+});
+
+test('the main agent works again after a prompt, a tool, an activity, a question or a new start', () => {
+    const over = [ev('session_start'), ev('prompt'), ev('turn_complete', {running: ['kid']})];
+    for (const again of [['prompt'], ['tool_start'], ['activity'], ['input_needed', 'tool_end'], ['session_end', 'session_start']]) {
+        const st = new SessionStore();
+        run(st, [...over, ...again.map(kind => ev(kind)), ev('permission', {agent: 'kid', ts: T += 1}), ev('tool_end', {agent: 'kid'})]);
+        assert.equal(st.get('claude-code:s1').state, State.WORKING, again.join());
+        run(st, [ev('turn_interrupted')]);
+        assert.equal(st.get('claude-code:s1').state, State.IDLE, `${again.join()}: there is a turn to interrupt`);
+    }
+    const st = new SessionStore();
+    run(st, [...over, ev('input_needed'), ev('tool_end')]);
+    assert.equal(st.get('claude-code:s1').state, State.WORKING, 'the answer to its own question');
+});
+
+test('after an idle notice a subagent does not make the session work', () => {
+    const st = new SessionStore();
+    run(st, [ev('session_start'), ev('prompt'), ev('idle_hint'), ev('tool_start', {agent: 'kid'})]);
+    assert.equal(st.get('claude-code:s1').state, State.IDLE);
+});
+
+test('a question ends with its session, also when that is resumed at once', () => {
+    const st = new SessionStore();
+    run(st, [ev('session_start'), ev('prompt'), ev('permission', {agent: 'kid'}), ev('turn_complete', {running: ['kid']}), ev('session_end'), ev('session_start', {reason: 'resume'}), ev('prompt')]);
+    assert.equal(st.get('claude-code:s1').state, State.WORKING);
+    run(st, [ev('permission', {agent: 'kid'})]);
+    st.markProcessGone('claude-code:s1', {now: T += 1});
+    run(st, [ev('session_start', {reason: 'resume'}), ev('prompt')]);
+    assert.equal(st.get('claude-code:s1').state, State.WORKING);
+});
+
+test('after a refused subagent the text is no longer the approval', () => {
+    const st = new SessionStore();
+    run(st, [ev('session_start'), ev('prompt'), ev('tool_start', {agent: 'kid'}), ev('permission', {agent: 'kid', detail: 'Approve: ls'}), ev('permission_resolved', {agent: 'kid'})]);
+    const {state, detail} = st.get('claude-code:s1');
+    assert.deepEqual([state, detail], [State.WORKING, 'Working']);
 });
 
 test('one main session that finishes or is answered leaves the approval of another alone', () => {

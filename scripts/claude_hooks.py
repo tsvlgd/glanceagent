@@ -30,8 +30,8 @@ EVENTS = [
     "SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure",
     "PermissionRequest", "Notification", "Stop", "StopFailure", "PreCompact", "SessionEnd",
 ]
-# Events of newer versions only. An older Claude Code stops with a question at
-# its start when the settings name an event it does not know.
+# Events for newer versions only. A Claude Code that does not know an event in
+# the settings (Interrupt) stops with a question at its start.
 NEWER_EVENTS = {
     "SubagentStop": (2, 1, 311),  # older ones also sent it for subagents that still ran
     "Interrupt": (2, 1, 335),
