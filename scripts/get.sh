@@ -9,6 +9,7 @@
 # Everything is in functions and the last line starts it: when the download of
 # this script is cut short, nothing runs. The braces keep half a last line from
 # running without your options.
+(set -o pipefail) 2>/dev/null || { echo "GlanceAgent was not installed: run this with bash, not sh." >&2; exit 1; }
 set -euo pipefail
 
 stop() { echo "GlanceAgent was not installed: $1" >&2; exit 1; }
@@ -44,7 +45,7 @@ main() {
   local from tag rc=0 line name command
   SCHEME=https
   # For the tests: a server on this computer, and only that.
-  if [[ "${GLANCEAGENT_TEST_SERVER:-}" =~ ^http://127\.0\.0\.1:[0-9]+$ ]]; then
+  if [[ "${GLANCEAGENT_TEST_SERVER:-}" =~ ^http://127[.]0[.]0[.]1:[0-9]+$ ]]; then
     site="$GLANCEAGENT_TEST_SERVER"; api="$site/api"; SCHEME=http
   fi
 
@@ -83,6 +84,8 @@ main() {
   command="$WORK/files/${name%.tar.gz}/glanceagent"
   [ -f "$command" ] || stop "$name does not hold the installer."
   [ -x "$command" ] || stop "this computer starts no programs from ${WORK%/*}. Set TMPDIR to a folder in your home and try again."
+  # From here on the installer may have put files in place already.
+  trap 'echo "Stopped while installing. Run the same command again to finish." >&2; exit 130' INT TERM HUP
   rc=0
   "$command" install "$@" </dev/null || rc=$?
   return "$rc"
