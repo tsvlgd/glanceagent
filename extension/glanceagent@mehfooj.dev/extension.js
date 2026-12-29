@@ -34,6 +34,9 @@ const DETACH_GRACE_SECONDS = 20;
 // Times our icons broke the top bar since login. Not part of enable(): locking
 // the screen must not grant another try.
 let barFailures = 0;
+// The banner cuts a long text off, so what to do comes first.
+const ICONS_OUT = ['GlanceAgent took its icons out of the top bar',
+    'Log out and in to bring them back. They were not drawn correctly and could have hidden the whole bar. Notifications from your agents still work.'];
 
 const ATTENTION_STATES = new Set([State.WAITING, State.COMPLETED, State.ERROR]);
 
@@ -112,6 +115,9 @@ export default class AiActivityMonitorExtension extends Extension {
         this._spool.start();
         this._checkLiveness(true);
         this._repostPending();
+        // Unlocking the screen starts the extension again and its notifications are gone.
+        if (remedy(barFailures) === 'remove')
+            this._notifier.notice(...ICONS_OUT, {quiet: true});
         this._scheduleRender();
 
         this._livenessId = GLib.timeout_add_seconds(GLib.PRIORITY_LOW, LIVENESS_SECONDS, () => {
@@ -508,8 +514,7 @@ export default class AiActivityMonitorExtension extends Extension {
         this._panel.render(new Map(), {animate: false});
         this._render();
         if (barFailures === 2) {
-            this._notifier.notice('GlanceAgent took its icons out of the top bar',
-                'They were not drawn correctly and could have hidden the whole bar. Notifications from your agents still work. Log out and in to bring the icons back.');
+            this._notifier.notice(...ICONS_OUT);
         }
     }
 
