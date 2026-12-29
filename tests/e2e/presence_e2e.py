@@ -416,6 +416,34 @@ for p in (one, elsewhere):
 for s in (OA, OB, *(f"other{i}-{RUN}" for i in range(len(others)))):
     emit_oc(s, "session_end", WORK, reason="other")
 
+# O. The shell hangs for a moment while the icon moves. It must carry on from
+# where it was: an icon far away blanks the whole top bar.
+emit(S1, "prompt", detail="go on", title=T1); wait_state(S1, "working")
+offsets = []
+for i in range(6):
+    ctl("stall", "1500"); time.sleep(0.2 + i * 0.07)
+    offsets.append(panel(state())["offset"])
+check("O after a hang: the icon still moves within its slot", panel(state())["motion"] == "work" and all(-3.01 <= o <= 0.01 for o in offsets), offsets)
+seen = set()
+for _ in range(12):
+    seen.add(round(panel(state())["offset"], 1)); time.sleep(0.07)
+check("O and it did not stop", len(seen) > 2, sorted(seen))
+
+# P. Whatever puts an icon at an impossible place, the bar repairs itself once
+# and drops the icons the second time. Last: they stay out until the next login.
+emit(S1, "session_end", reason="other"); emit(S2, "session_end", reason="other")
+wait_for(lambda st: panel(st) is None)
+P1 = f"p1-{RUN}"
+emit(P1, "prompt", pid=os.getpid()); emit(P1, "turn_complete")
+check("P a still icon", wait_for(lambda st: panel(st) and not panel(st)["moving"]), panel(state()))
+ctl("misplace", "claude-code")
+check("P misplaced once: back in its slot", wait_for(lambda st: panel(st) and abs(panel(st)["offset"]) < 10, 12), panel(state()))
+wait_for(lambda st: panel(st) and not panel(st)["moving"])
+ctl("misplace", "claude-code")
+check("P misplaced again: out of the bar", wait_for(lambda st: not st["panel"], 12), state()["panel"])
+check("P the desktop tiles stay", tile(state()) is not None, state()["tiles"])
+emit(P1, "session_end", reason="other")
+
 # Leave nothing behind for the next run: end sessions, close windows.
 for sid in (S1, S2):
     emit(sid, "session_end", reason="other")

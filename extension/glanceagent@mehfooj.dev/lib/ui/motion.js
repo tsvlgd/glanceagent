@@ -55,7 +55,7 @@ export class Motion {
         this._hopsLeft = 0;
         this._hopsDone = 0;
         this._held = false;
-        this._mappedId = actor.connect('notify::mapped', () => this._syncAsk());
+        this._mappedId = actor.connect('notify::mapped', () => this._syncEndless());
     }
 
     get mode() {
@@ -82,13 +82,7 @@ export class Motion {
         this._token = token;
         this._clear();
         if (mode === 'work') {
-            this._actor.ease({
-                translation_y: -this._amp,
-                duration: WORK_MS,
-                mode: Clutter.AnimationMode.EASE_IN_OUT_QUAD,
-                repeatCount: -1,
-                autoReverse: true,
-            });
+            this._syncEndless();
         } else if (mode === 'attention') {
             this._hopsLeft = ATTENTION_HOPS;
             this._hopsDone = 0;
@@ -96,7 +90,7 @@ export class Motion {
         } else if (mode === 'ask') {
             this._hopsLeft = Infinity;
             this._hopsDone = 0;
-            this._syncAsk();
+            this._syncEndless();
         } else {
             this._settle();
         }
@@ -107,19 +101,43 @@ export class Motion {
         if (this._held === on)
             return; // a plain click must not restart the hop
         this._held = on;
-        this._syncAsk();
+        if (this._mode === 'ask')
+            this._syncEndless();
     }
 
-    // An endless hop must not run where nobody can see it: without a screen to
+    // Endless motion must not run where nobody can see it: without a screen to
     // draw on, animations end at once and the loop would only burn timers.
-    _syncAsk() {
-        if (this._mode !== 'ask')
+    _syncEndless() {
+        if (this._mode !== 'ask' && this._mode !== 'work')
             return;
         this._clear();
-        if (this._actor.mapped && !this._held)
+        if (!this._actor.mapped)
+            this._settle();
+        else if (this._mode === 'work')
+            this._sway(this._actor.translation_y > -this._amp / 2);
+        else if (!this._held)
             this._hop();
         else
             this._settle();
+    }
+
+    // One way up or down, then the other. Never one ease with repeatCount and
+    // autoReverse: when the shell stalls for about a second (at times half),
+    // Clutter's timeline loses the sign of the overflow and the icon jumps
+    // billions of pixels away. The top bar is drawn through one texture sized
+    // to everything in it, so the whole bar then goes blank.
+    _sway(up) {
+        let instant = true; // animations are off: a loop would never return
+        this._actor.ease({
+            translation_y: up ? -this._amp : 0,
+            duration: WORK_MS,
+            mode: Clutter.AnimationMode.EASE_IN_OUT_QUAD,
+            onComplete: () => {
+                if (!instant)
+                    this._sway(!up);
+            },
+        });
+        instant = false;
     }
 
     _settle() {
