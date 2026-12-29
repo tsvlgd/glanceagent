@@ -32,6 +32,31 @@ Every pull request runs the tests on GitHub. A change that can affect the
 extension also runs on Ubuntu 24.04 and 26.04, Debian 13, Fedora 43 and 45, and
 Arch.
 
+### Long use
+
+Every night GitHub feeds the extension 45 minutes of dense use, about 120,000
+events, and fails when something grows (`tests/stress/long_run.py`). To run it
+yourself, for example for 10 minutes:
+
+```bash
+AIMON_LONG_RUN=10 scripts/container-test.sh ubuntu-24.04
+```
+
+It compares moments when all sessions have ended, after the first rounds and at
+the end:
+
+| What | May grow by | First result, 8 minutes and 21,900 events on GNOME 46 |
+| --- | --- | --- |
+| Sessions still remembered | 0 | 0 |
+| Things on the screen (actors) | 5 | 8 fewer, of 2156 |
+| Open files | 5 | 0, of 56 |
+| Memory private to the shell | 25 MB | 1.4 MB, of 132 MB |
+| Processor use with nothing to show | 5 points | 0.2 points, of 0.6 percent of a core |
+
+The test shell draws in software and has no screen to pace it, so its processor
+use while agents work (75 to 94 percent of a core here) says nothing about a real
+desktop and has no limit.
+
 ## Release
 
 Push a version tag such as `v0.2.0`. GitHub runs every test on the exact files a

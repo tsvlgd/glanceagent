@@ -8,6 +8,8 @@ name: Tests
 #            51) and checks it end to end, when the change can affect it,
 #            every night (a new GNOME on Arch shows up within a day) and for a
 #            version tag
+#   long-run hours of use in 45 minutes, every night: memory, open files and
+#            processor use must stay level
 #   passed   one result for both, which a merge into main requires
 #   release  for a version tag such as v0.2.0: a draft release with the tested
 #            files. A person publishes it.
@@ -30,7 +32,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: tests-${{ github.ref }}
+  group: tests-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -108,6 +110,26 @@ jobs:
           path: ci/out/${{ matrix.distro }}/
           if-no-files-found: ignore
           retention-days: 7
+
+  long-run:
+    needs: quick
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && github.repository == 'tsvlgd/glanceagent')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: scripts/container-test.sh ubuntu-24.04
+        env:
+          AIMON_LONG_RUN: 45
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: long-run
+          path: ci/out/ubuntu-24.04/
+          if-no-files-found: ignore
+          retention-days: 30
 
   passed:
     needs: [quick, distros]

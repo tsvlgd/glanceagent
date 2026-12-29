@@ -42,9 +42,12 @@ echo "== $(. /etc/os-release && echo "$PRETTY_NAME"), $(gnome-shell --version)"
 AIMON_HEADLESS=1 AIMON_SPOOL_DIR="$E2E/spool" "$WORK/scripts/dev-nested.sh" 1600x900 1280x720 > "$LOG" 2>&1 &
 SHELL_PID=$!
 finish() {
-  kill "$SHELL_PID" 2>/dev/null || true
+  # recovery_e2e.py replaces the shell and leaves the group of the new one.
+  kill "$SHELL_PID" $(cat "$E2E/shell.pid" 2>/dev/null) 2>/dev/null || true
   if [ -d /out ] && [ -w /out ]; then
     cp "$LOG" /out/shell.log 2>/dev/null || true
+    cp "$E2E/shell-restarted.log" /out/ 2>/dev/null || true
+    cp "$E2E/long-run.csv" /out/ 2>/dev/null || true
     cp "$E2E/final.png" /out/final.png 2>/dev/null || true
   fi
 }
@@ -64,4 +67,12 @@ if [ -z "$ready" ]; then
 fi
 DISPLAY_NAME="$(grep -o "Using Wayland display name '[^']*'" "$LOG" | head -1 | cut -d"'" -f2)"
 echo "== shell up on $DISPLAY_NAME, extension $UUID answering"
-python3 -I "$WORK/tests/e2e/presence_e2e.py" "$DISPLAY_NAME"
+export AIMON_E2E_DIR="$E2E" AIMON_SPOOL_DIR="$E2E/spool" AIMON_DEV_CONTROL="$XDG_RUNTIME_DIR/aimon-dev/control"
+if [ -n "${AIMON_LONG_RUN:-}" ]; then
+  python3 -I "$WORK/tests/stress/long_run.py" "$AIMON_LONG_RUN" "$LOG"
+  exit
+fi
+for check in presence recovery; do
+  echo "== $check"
+  python3 -I "$WORK/tests/e2e/${check}_e2e.py" "$DISPLAY_NAME"
+done

@@ -13,16 +13,19 @@ export function readStat(pid) {
         const s = decoder.decode(bytes);
         const open = s.indexOf('('), close = s.lastIndexOf(')');
         const rest = s.slice(close + 2).split(' ');
-        return {comm: s.slice(open + 1, close), state: rest[0], ppid: Number(rest[1]), startTime: rest[19]};
+        return {comm: s.slice(open + 1, close), state: rest[0], ppid: Number(rest[1]), threads: Number(rest[17]), startTime: rest[19]};
     } catch {
         return null;
     }
 }
 
 // Identity = comm + start time, so a recycled PID is not mistaken for the agent.
+// A killed process stays listed until its parent asks for its result (state Z). So
+// does one whose first thread ended while others go on: that one still runs.
 export function processIdentity(pid) {
     const st = readStat(pid);
-    return st ? `${st.comm}:${st.startTime}` : null;
+    const gone = !st || st.state === 'X' || (st.state === 'Z' && st.threads <= 1);
+    return gone ? null : `${st.comm}:${st.startTime}`;
 }
 
 export function ancestors(pid, max = 12) {

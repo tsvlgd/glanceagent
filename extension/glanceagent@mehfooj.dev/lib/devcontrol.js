@@ -6,6 +6,7 @@ import GLib from 'gi://GLib';
 import Clutter from 'gi://Clutter';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
+import System from 'system';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 const decoder = new TextDecoder();
@@ -177,6 +178,13 @@ export class DevControl {
             case 'misplace':
                 result = this._api.misplaceIcon(args[0]);
                 break;
+            case 'actors': {
+                // Everything on the stage, after the garbage is collected.
+                System.gc();
+                const count = a => a.get_children().reduce((n, c) => n + count(c), 1);
+                result = {actors: count(global.stage)};
+                break;
+            }
             case 'state':
                 result = this._api.dump();
                 break;

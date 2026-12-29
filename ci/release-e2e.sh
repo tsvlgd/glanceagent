@@ -122,9 +122,11 @@ export AIMON_DEV_CONTROL="$DEV/control"
 gnome-shell --headless --wayland --no-x11 --virtual-monitor 1600x900 $MODE > "$DEV/shell.log" 2>&1 &
 SHELL_PID=$!
 finish() {
-  kill "$SHELL_PID" 2>/dev/null || true
+  # recovery_e2e.py replaces the shell and leaves the group of the new one.
+  kill "$SHELL_PID" $(cat "$DEV/e2e/shell.pid" 2>/dev/null) 2>/dev/null || true
   wait "$SHELL_PID" 2>/dev/null || true
   [ -n "$OUT" ] && cp "$DEV/shell.log" "$OUT/release-shell.log" 2>/dev/null || true
+  [ -n "$OUT" ] && cp "$DEV/e2e/shell-restarted.log" "$OUT/" 2>/dev/null || true
 }
 trap finish EXIT
 ready=""
@@ -181,8 +183,9 @@ if [ -n "$UPGRADE" ]; then
 else
 DISPLAY_NAME="$(grep -o "Using Wayland display name '[^']*'" "$DEV/shell.log" | head -1 | cut -d"'" -f2)"
 mkdir -p "$DEV/e2e"
-AIMON_E2E_DIR="$DEV/e2e" AIMON_SPOOL_DIR="$XDG_RUNTIME_DIR/glanceagent/spool" \
-  python3 -I "$REPO/tests/e2e/presence_e2e.py" "$DISPLAY_NAME"
+export AIMON_E2E_DIR="$DEV/e2e" AIMON_SPOOL_DIR="$XDG_RUNTIME_DIR/glanceagent/spool"
+python3 -I "$REPO/tests/e2e/presence_e2e.py" "$DISPLAY_NAME"
+AIMON_E2E_HOOK="$HOOK" python3 -I "$REPO/tests/e2e/recovery_e2e.py"
 [ -n "$OUT" ] && cp "$DEV/e2e/final.png" "$OUT/release-final.png" 2>/dev/null || true
 fi
 
