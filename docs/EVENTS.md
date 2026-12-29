@@ -87,9 +87,11 @@ Only the main agent has a state. What a subagent does after the main turn ended
 changes nothing and alerts nobody. The one exception is an approval or question of
 a subagent: it shows as its session asking, through `turn_complete`, `turn_error`
 and the next `prompt`, until it is settled or the session ends. Then the main agent
-shows again as it was, and a result that was not seen yet still counts as new. Until
-a session has listed its running subagents or reported the end of one, the next
-`prompt` ends such an approval, because a refusal may not be reported. When `turn_interrupted` ends a turn, it ends these too.
+shows again as it was, and a result that was not seen yet still counts as new. When
+a turn has completed without a `running` list and the end of a subagent was never
+reported, the next `prompt` ends such an approval, because a refusal goes
+unreported. Before a turn has completed this is not known, and the approval
+stays. When `turn_interrupted` ends a turn, it ends these too.
 
 ## Privacy
 
