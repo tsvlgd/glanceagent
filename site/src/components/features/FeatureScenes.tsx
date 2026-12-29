@@ -2,13 +2,13 @@
 // The product's own parts (top bar, icons, tiles, preview card, banner) are
 // drawn as the extension draws them; their sizes and sayings come from
 // lib/ui and lib/notifier, mirrored in demo/engine.js.
-import type {ReactNode} from 'react';
+import {useEffect, useLayoutEffect, useRef, useState, type ReactNode} from 'react';
 // Parts imported one by one: the kit's index would also pull in phone and
 // message styles this page never uses.
 import {Stage} from '../stageshow/stage';
 import {Bar} from '../stageshow/window';
 import type {Act} from '../stageshow/act';
-import {SAYINGS} from '../demo/engine.js';
+import {CHECK_IMAGE, SAYINGS, signImage} from '../demo/engine.js';
 import './features.css';
 
 type Agent = 'claude' | 'opencode';
@@ -16,7 +16,23 @@ type St = 'working' | 'waiting' | 'completed' | 'error' | 'idle';
 const NAME: Record<Agent, string> = {claude: 'Claude Code', opencode: 'OpenCode'};
 
 const W = 512;
-const COMPACT = {below: 480, width: 358};
+const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
+
+/** The stage is as wide as its card, so a scene always runs off the card's own
+ * edges. Below 340px the whole scene steps down in size instead. */
+function Fit({children}: {children: (width: number, compact: {below: number; width: number}) => ReactNode}) {
+  const box = useRef<HTMLDivElement>(null);
+  const [w, setW] = useState(W);
+  useIsoLayoutEffect(() => {
+    const el = box.current!;
+    const measure = () => setW(el.clientWidth);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return <div ref={box}>{children(w, {below: 420, width: Math.max(w, 340)})}</div>;
+}
 
 // ---------- shared GNOME parts ----------
 
@@ -30,15 +46,21 @@ function Tray() {
   );
 }
 
-/** A panel icon: the agent's logo with its state dot, moving as the extension moves it. */
+// The sign for each state, as the extension draws it. Without one the dot shows.
+const MARK: Partial<Record<St, string>> = {waiting: 'approval', error: 'error', completed: 'done'};
+
+/** A panel icon: the agent's logo with its dot or sign, moving as the extension moves it. */
 function PanelIcon({agent, st, base, open, target}: {agent: Agent; st: St; base: string; open?: boolean; target?: string}) {
+  const mark = MARK[st];
   const move = st === 'working' ? 'work' : st === 'waiting' || st === 'completed' || st === 'error' ? 'hop' : 'none';
   return (
     <span className={`fx-pi is-${st}`} data-open={open || undefined} data-target={target}>
       <span className={`fx-m fx-m-${move}`} key={st}>
         <img src={`${base}logos/${agent === 'claude' ? 'claude-code' : 'opencode'}.svg`} alt="" width="18" height="18" />
+        {mark && mark !== 'done' && <img className="fx-sign" src={signImage(mark)} alt="" />}
       </span>
-      <i className="fx-dot" />
+      {mark === 'done' && <img className="fx-check" src={CHECK_IMAGE} alt="" />}
+      {!mark && <i className="fx-dot" />}
     </span>
   );
 }
@@ -90,7 +112,8 @@ async function glanceScript(a: Act<GlanceS>) {
 
 export function GlanceScene({base = '/'}: {base?: string}) {
   return (
-    <Stage width={W} height={236} compact={{...COMPACT, height: 220}} initial={glanceStart}
+    <Fit>{(width, compact) => (
+    <Stage width={width} height={236} compact={{...compact, height: 236}} initial={glanceStart}
       poster={{...glanceStart, claude: 'waiting', say: 'claude'}} script={glanceScript} className="fx fx-glance">
       {(s) => (
         <div className="fx-desk fx-desk-tr">
@@ -112,6 +135,7 @@ export function GlanceScene({base = '/'}: {base?: string}) {
         </div>
       )}
     </Stage>
+    )}</Fit>
   );
 }
 
@@ -121,7 +145,8 @@ export function GlanceScene({base = '/'}: {base?: string}) {
 
 export function QuestionScene({base = '/'}: {base?: string}) {
   return (
-    <Stage width={W} height={298} compact={{...COMPACT, height: 298}} initial={{}} cursor={{at: {at: 'q-open', x: 0.62, y: 0.62}, style: 'arrow', still: true}}
+    <Fit>{(width, compact) => (
+    <Stage width={width} height={298} compact={{...compact, height: 298}} initial={{}} cursor={{at: {at: 'q-open', x: 0.62, y: 0.62}, style: 'arrow', still: true}}
       hover={['q-open']} className="fx fx-question">
       {() => (
         <div className="fx-desk fx-desk-tr">
@@ -150,6 +175,7 @@ export function QuestionScene({base = '/'}: {base?: string}) {
         </div>
       )}
     </Stage>
+    )}</Fit>
   );
 }
 
@@ -192,7 +218,8 @@ async function tileScript(a: Act<TileS>) {
 
 export function TileScene({base = '/'}: {base?: string}) {
   return (
-    <Stage width={W} height={236} compact={{...COMPACT, height: 220}} initial={tileStart}
+    <Fit>{(width, compact) => (
+    <Stage width={width} height={236} compact={{...compact, height: 236}} initial={tileStart}
       poster={{...tileStart, claude: {x: 150, y: 152}, opencode: {x: 60, y: 90}, parked: true, claudeSt: 'completed', say: true}}
       script={tileScript} cursor={{at: {x: 380, y: 60}, style: 'arrow'}} className="fx fx-tiles">
       {(s, _rect, layout) => (
@@ -204,9 +231,10 @@ export function TileScene({base = '/'}: {base?: string}) {
           <span className={`fx-tile is-${s.claudeSt}`} data-target="tile-claude" data-cursor="open" data-slow={s.slow || undefined}
             style={{transform: `translate(${s.claude.x}px, ${s.claude.y}px)`}}>
             <span className={`fx-m fx-m-${s.claudeSt === 'working' ? 'work' : 'hop'}`} key={s.claudeSt}>
-              <span className="fx-tile-face"><img src={`${base}logos/claude-code.svg`} alt="" width="24" height="24" /></span>
+              <span className="fx-tile-face"><img src={`${base}logos/claude-code.svg`} alt="" width="24" height="24" />
+                {s.claudeSt === 'completed' && <img className="fx-sign" src={signImage('done')} alt="" />}</span>
             </span>
-            <i className="fx-dot" />
+            {s.claudeSt !== 'completed' && <i className="fx-dot" />}
             <Bubble show={s.say} className="fx-bubble-tile">{SAYINGS.completed}</Bubble>
           </span>
           <span className="fx-tile is-working" data-slow style={{transform: `translate(${s.opencode.x}px, ${s.opencode.y}px)`}}>
@@ -216,5 +244,6 @@ export function TileScene({base = '/'}: {base?: string}) {
         </div>
       )}
     </Stage>
+    )}</Fit>
   );
 }

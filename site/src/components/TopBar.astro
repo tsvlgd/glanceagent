@@ -11,7 +11,7 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
     </a>
     <nav class="bar-nav" aria-label="Sections">
       <a href="#features">Features</a>
-      <a href="#next">Coming next</a>
+      <a href="#next">What is new</a>
       <a href="#install">Install</a>
       <a href="#faq">FAQ</a>
     </nav>
@@ -23,7 +23,7 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 </header>
 
 <style>
-  .bar {
+  .bar { container: bar / inline-size;
     position: sticky; top: 0; z-index: 20;
     background: var(--glass);
     -webkit-backdrop-filter: saturate(1.5) blur(22px);
@@ -31,12 +31,13 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
     border-bottom: 1px solid var(--glass-edge);
   }
   .bar-in { display: flex; align-items: center; gap: 32px; height: 60px; }
-  .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 750; letter-spacing: -0.01em; text-decoration: none; font-size: 1rem; }
+  .brand { display: inline-flex; align-items: center; min-height: 44px; gap: 10px; font-weight: 750; letter-spacing: -0.01em; text-decoration: none; font-size: 1rem; }
   .bar-nav { display: flex; gap: 24px; font-size: 0.9375rem; font-weight: 520; }
-  .bar-nav a { color: var(--ink-2); text-decoration: none; padding: 6px 0; transition: color 120ms ease; }
+  .bar-nav a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink-2); text-decoration: none; transition: color 120ms ease; }
   .bar-nav a:hover { color: var(--ink); }
-  .gh { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border-radius: 10px; color: var(--ink); text-decoration: none; font-weight: 600; font-size: 0.9375rem; }
+  .gh { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; margin-right: -12px; border-radius: 10px; color: var(--ink); text-decoration: none; font-weight: 600; font-size: 0.9375rem; }
   .gh:hover { background: var(--quiet); }
   .gh svg { width: 18px; height: 18px; }
-  @media (max-width: 900px) { .bar-nav { display: none; } .bar-in { height: 56px; } }
+  @media (max-width: 900px) { .bar-in { height: 56px; } }
+  @container bar (max-width: 38rem) { .bar-nav { display: none; } }
 </style>

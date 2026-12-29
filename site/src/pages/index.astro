@@ -4,6 +4,7 @@ import Base from '../layouts/Base.astro';
 import TopBar from '../components/TopBar.astro';
 import HeroLive from '../components/demo/HeroLive.tsx';
 import {GlanceScene, QuestionScene, TileScene} from '../components/features/FeatureScenes.tsx';
+import {checkSvg, signSvg} from '@glance-core/markart.js';
 import {site} from '../../site.config.mjs';
 
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
@@ -12,9 +13,9 @@ const videoSrc = site.video.src ? (/^https?:/.test(site.video.src) ? site.video.
 const videoPoster = site.video.poster ? (/^https?:/.test(site.video.poster) ? site.video.poster : `${base}${site.video.poster}`) : undefined;
 
 const also: [string, string][] = [
-  ['Drag to arrange', 'Order icons along the top bar'],
-  ['Park your tiles', 'Drop them anywhere'],
   ['Many sessions', 'A count beside each icon'],
+  ['Plain words', 'What it is doing, not raw commands'],
+  ['Drag to arrange', 'Order icons along the top bar'],
   ['Hover status', 'A quick summary'],
   ['Hide idle agents', 'Only what is active'],
   ['Crash alerts', 'Know when a session dies'],
@@ -26,17 +27,27 @@ const also: [string, string][] = [
   ['Runs locally', 'No account, no cloud'],
 ];
 
+// The signs as the extension draws them.
+const sign = (mark: string) => `data:image/svg+xml,${encodeURIComponent(signSvg(mark))}`;
+const signs: [string, string, boolean?][] = [
+  [sign('approval'), 'Approval'],
+  [sign('question'), 'Question'],
+  [sign('error'), 'Error'],
+  [`data:image/svg+xml,${encodeURIComponent(checkSvg())}`, 'Done', true],
+];
+
 // Line icons, 24 by 24, drawn with the text colour.
 const now: [string, string, string][] = [
-  ['Keeps bouncing', 'Until you answer, look or dismiss it.', 'M3 20c1.5-8 3.500-12 6-12s4 5 5 12c1-5 2.300-7 3.700-7S20 16 21 20M9 4v.01'],
-  ['Gets through', 'Over fullscreen apps and Do Not Disturb.', 'M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15L6 16Zm4 5h4'],
-  ['Plain words', 'What the agent is doing, not raw commands.', 'M4 6h16M4 12h16M4 18h9'],
-  ['Health check', 'Finds what is broken and how to fix it.', 'M3 12h4l3-7 4 14 3-7h4'],
+  ['Signs on the icon', 'A padlock for approval, a bubble for a question, a triangle for an error.', 'M7 11h10a1.5 1.5 0 0 1 1.5 1.5v6A1.5 1.5 0 0 1 17 20H7a1.5 1.5 0 0 1-1.5-1.5v-6A1.5 1.5 0 0 1 7 11Zm1.5 0V7.5a3.5 3.5 0 0 1 7 0V11M12 14.5v2'],
+  ['Done gets a check', 'It stays for a few minutes, or until you look.', 'M8 7h8a5 5 0 0 1 0 10H8A5 5 0 0 1 8 7Zm1 5 2.2 2.2L15.5 10'],
+  ['Keeps hopping', 'Until you answer, look or dismiss it.', 'M3 20c1.5-8 3.5-12 6-12s4 5 5 12c1-5 2.3-7 3.7-7S20 16 21 20M9 4v.01'],
+  ['Gets through', 'Shows over fullscreen apps and in Do\u00a0Not\u00a0Disturb.', 'M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15L6 16Zm4 5h4'],
+  ['Cleans up', 'Old and closed sessions leave on their own.', 'M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v5m4-5v5'],
+  ['Repairs itself', 'If an icon is ever drawn wrongly, the bar is put right.', 'M20 12a8 8 0 1 1-2.5-5.8M20 3.5V8h-4.5'],
 ];
 const next: [string, string, string][] = [
   ['First beta', 'One file to download, no git.', 'M12 4v10m0 0 4-4m-4 4-4-4M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2'],
-  ['More terminals', 'The right tab in Ptyxis, Kitty and tmux.', 'M4 5h16v14H4V5Zm4 5 2.500 2L8 14m5 0h3'],
-  ['Badges', 'Approval, question or error on the icon.', 'M12 8v5m0 3v.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z'],
+  ['More terminals', 'The right tab in Ptyxis, Kitty and tmux.', 'M4 5h16v14H4V5Zm4 5 2.5 2L8 14m5 0h3'],
   ['GNOME extensions site', 'Install it like any other extension.', 'M9 4h6v4h5v12H4V8h5V4Z'],
 ];
 const plan = [{key: 'now', label: 'Here now', items: now}, {key: 'next', label: 'Coming next', items: next}];
@@ -48,55 +59,70 @@ const install = [
 ];
 const installText = install.join('\n');
 
+// Text between backticks is a command.
 const faq = [
-  {q: 'Which Linux desktops does it work on?', a: 'GNOME 46 to 51 on Wayland. Every change is checked on Ubuntu, Fedora, Debian and Arch.'},
-  {q: 'Can I approve a request from the icon?', a: 'Not yet. The card shows the question and takes you to the terminal, where you answer as usual.'},
-  {q: 'Is it finished?', a: 'It works today and is in active development. If something is off, open an issue on GitHub.'},
-  {q: 'What does the installer change?', a: 'It adds the extension and connects the agents it finds. Your Claude Code settings are backed up first. Add --dry-run to see every change before it happens.'},
-  {q: 'No icon after installing?', a: 'Log out and back in once, then send your agent a message. Still nothing? Run ~/.local/bin/glanceagent doctor and it tells you what to fix.'},
-  {q: 'Does it send my data anywhere?', a: 'No. Everything stays on your computer, and nothing runs as root.'},
-  {q: 'Will it slow my desktop down?', a: 'The icons are light. Desktop tiles use some processor time while they roam, and you can switch roaming off.'},
-  {q: 'How do I remove it?', a: 'Run ~/.local/bin/glanceagent uninstall, then log out and back in. It removes only what it added.'},
+  {title: 'Before you install', items: [
+    {q: 'Will it work on my computer?', a: 'You need GNOME 46 to 51 on Wayland, and Claude Code or OpenCode 2. It is checked on Ubuntu, Fedora, Debian and Arch. GNOME 47 is not tested, and KDE does not work.'},
+    {q: 'Is it free?', a: 'Yes. It is free and open source, and you do not need an account.'},
+    {q: 'Does it send my data anywhere?', a: 'No. Everything stays on your computer, and nothing runs as root.'},
+    {q: 'Will it slow my desktop down?', a: 'The icons are light. Desktop tiles use some processor time while they roam, and you can switch roaming off.'},
+    {q: 'What does the installer change?', a: 'It adds the extension and connects the agents it finds. Your Claude Code settings are backed up first. Run `./glanceagent install --dry-run` to see every change before it happens.'},
+  ]},
+  {title: 'Using it', items: [
+    {q: 'Can I approve a request from the icon?', a: 'No. The card shows the request and takes you to the terminal, where you answer as usual.'},
+    {q: 'Will I notice it in fullscreen or Do Not Disturb?', a: 'Yes. Approvals and questions still show, and stay until you deal with them. You can switch that off in the settings.'},
+    {q: 'Can I run several sessions at once?', a: 'Yes. Each agent has one icon, with a number when it runs more than one session. The card opens on the session that needs you, and you can switch to the others.'},
+    {q: 'Why is there no icon after installing?', a: 'Log out and back in, restart OpenCode if it was open, then send your agent a message. Still nothing? Run `~/.local/bin/glanceagent doctor` and it tells you what to fix.'},
+    {q: 'How do I update or remove it?', a: 'To update, run `git pull` in the glanceagent folder, then `./glanceagent install`. To remove it, run `~/.local/bin/glanceagent uninstall`. Log out and back in after either one.'},
+  ]},
 ];
 ---
 <Base>
   <TopBar />
   <main id="main" class="frame">
     <section class="hero wrap" id="top" aria-labelledby="hero-h">
+      <div class="hero-in">
       <div class="hero-grid">
-        <h1 id="hero-h">Know when your&nbsp;AI <br class="wide" />agents need&nbsp;you.</h1>
+        <h1 id="hero-h">Know when your&nbsp;AI agents need&nbsp;you.</h1>
         <div class="hero-aside">
-          <p class="lede">See every Claude Code and OpenCode session in your GNOME top bar. Spot who needs you, read the question, jump to the terminal.</p>
+          <p class="lede">See every Claude Code and OpenCode session in your GNOME top bar. Spot who needs&nbsp;you, read the question, jump to the terminal.</p>
           <div class="ctas">
             <a class="btn btn-primary" href="#install">Get started free</a>
             <a class="btn btn-glass" href={site.repoUrl}>
-              <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.290 6.530 5.470 7.590.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.530-.49-2.690-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.070-1.870 3.750-3.650 3.950.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+              <svg class="btn-icon" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.290 6.530 5.470 7.590.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.530-.49-2.690-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.070-1.870 3.750-3.650 3.950.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
               View on GitHub
             </a>
           </div>
-          <p class="compat">
-            <span class="compat-label">Open source. Works with</span>
-            <span class="compat-item glass"><img src={logo.claude} alt="" width="18" height="18" />Claude Code</span>
-            <span class="compat-item glass"><img src={logo.opencode} alt="" width="18" height="18" />OpenCode</span>
-          </p>
         </div>
       </div>
-    </section>
 
-    <section class="demo wrap" aria-label="Live demo">
-      <p class="demo-cap"><span class="live-dot" aria-hidden="true"></span>Try it live. Click the bouncing icon in the top bar.</p>
+      <div class="hero-strip">
+        <p class="compat">
+          <span class="compat-label"><span class="compat-open">Open source. </span>Works with</span>
+          <span class="compat-list">
+            <span class="compat-item"><img src={logo.claude} alt="" width="20" height="20" />Claude Code</span>
+            <span class="compat-item"><img src={logo.opencode} alt="" width="20" height="20" />OpenCode</span>
+          </span>
+        </p>
+        <p class="demo-cap"><span class="live-dot" aria-hidden="true"></span>Try it live. Click the Claude icon.</p>
+      </div>
+
       <HeroLive client:load base={base} />
+      </div>
     </section>
 
     <section class="section wrap" id="features" aria-labelledby="features-h" data-reveal>
       <div class="head-center">
-        <h2 id="features-h">Look up, not through tabs</h2>
+        <h2 id="features-h">See every agent from your top bar</h2>
       </div>
       <div class="features">
         <article class="feat glass" data-item>
           <div class="feat-copy">
             <h3>Every agent, at a glance</h3>
-            <p>Each agent gets an icon in your top bar. Busy, done, needs you or failed: you can tell without reading a word.</p>
+            <p>The icon moves while an agent works and hops when it needs you. A sign tells you why.</p>
+            <ul class="signs">
+              {signs.map(([src, name, pill]) => (<li><span class:list={['sign', pill && 'sign-pill']}><img src={src} alt="" width="20" height="20" /></span>{name}</li>))}
+            </ul>
           </div>
           <div class="feat-shot"><GlanceScene client:idle base={base} /></div>
         </article>
@@ -112,12 +138,12 @@ const faq = [
         <article class="feat glass" data-item>
           <div class="feat-copy">
             <h3>Alerts without the noise</h3>
-            <p>One alert per agent, never a pile. Quick tasks stay silent, and nothing pings while you are already looking.</p>
+            <p>One alert per session, never a pile. Quick tasks stay silent, and nothing pings while you are already looking.</p>
           </div>
           <div class="feat-shot">
             <div class="notes" aria-hidden="true">
               <div class="note"><img src={logo.claude} alt="" width="22" height="22" /><span><b>Claude Code needs your approval</b><small>auth-service</small></span><time>now</time></div>
-              <div class="note note-old"><img src={logo.opencode} alt="" width="22" height="22" /><span><b>OpenCode finished</b><small>api-docs</small></span><time>2m</time></div>
+              <div class="note note-old"><img src={logo.opencode} alt="" width="22" height="22" /><span><b>OpenCode finished in api-docs</b><small>Task completed in 3m</small></span><time>2m</time></div>
             </div>
           </div>
         </article>
@@ -175,8 +201,8 @@ const faq = [
       <div class="install glass" data-item>
         <div class="install-copy">
           <h2 id="install-h">Up and running in three commands</h2>
-          <p>Clone, install, log out and back in. Your agents show up on their own.</p>
-          <p class="install-note">Needs the GNOME desktop and Claude Code or OpenCode.</p>
+          <p>Then log out and back in, and send your agent a message. Its icon appears in the top bar.</p>
+          <p class="install-note">You need GNOME 46 to 51, and Claude Code or OpenCode 2.</p>
         </div>
         <div class="terminal">
           <div class="terminal-head">
@@ -192,12 +218,17 @@ const faq = [
       <div class="head-center">
         <h2 id="faq-h">Questions</h2>
       </div>
-      <div class="faq glass" data-item>
-        {faq.map((f) => (
-          <details>
-            <summary>{f.q}</summary>
-            <p>{f.a}</p>
-          </details>
+      <div class="faq">
+        {faq.map((group) => (
+          <div class="faq-group glass" data-item>
+            <h3>{group.title}</h3>
+            {group.items.map((f) => (
+              <details>
+                <summary><span>{f.q}</span><i aria-hidden="true"></i></summary>
+                <p>{f.a.split('`').map((t, i) => (i % 2 ? <code>{t}</code> : t))}</p>
+              </details>
+            ))}
+          </div>
         ))}
       </div>
     </section>
@@ -207,14 +238,14 @@ const faq = [
     <div class="foot glass">
       <div class="foot-brand">
         <span class="brand-foot"><img src={`${base}favicon.svg`} alt="" width="24" height="24" />GlanceAgent</span>
-        <p>Know when your AI agents need you.</p>
+        <p>Know when your AI agents need&nbsp;you.</p>
         <a class="btn btn-primary foot-cta" href="#install">Get started free</a>
       </div>
       <nav class="foot-nav" aria-label="Footer">
         <div>
           <h3>Product</h3>
           <a href="#features">Features</a>
-          <a href="#next">Coming next</a>
+          <a href="#next">What is new</a>
           <a href="#install">Install</a>
           <a href="#faq">FAQ</a>
         </div>
@@ -274,47 +305,81 @@ const faq = [
 </Base>
 
 <style>
-  /* Hero: the claim on the left, what it is and what to do on the right. */
-  .hero { padding-top: clamp(36px, 5vw, 72px); padding-bottom: clamp(28px, 3.5vw, 48px); }
-  .hero-grid { display: grid; gap: 24px 64px; align-items: center; }
+  /* Hero. Every size follows the width of its own column (cqi), so it holds
+     at any window width. The rem ends of each clamp keep the text growing
+     when the visitor asks for larger text. */
+  .hero { padding-top: clamp(20px, min(5.5vh, 7vw), 56px); padding-bottom: clamp(16px, 2.5vw, 28px); }
+  .hero-in { container: hero / inline-size; }
+  .hero-grid { display: grid; gap: 14px; }
   .hero-aside { display: grid; gap: 20px; }
-  h1 { font-size: clamp(2.5rem, 0.9rem + 4.1vw, 4.75rem); line-height: 1.03; letter-spacing: -0.034em; font-weight: 740; padding-bottom: 0.12em; margin-left: -0.04em; text-wrap: balance;
+  h1 { font-size: clamp(2rem, 11.2cqi, 3.25rem); line-height: 1.04; letter-spacing: -0.032em; font-weight: 720; padding-bottom: 0.1em; margin-left: -0.04em; text-wrap: balance;
     background: linear-gradient(100deg, var(--ink) 30%, color-mix(in oklab, var(--ink) 55%, #6a4fc8) 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .lede { font-size: 1.1875rem; line-height: 1.5; letter-spacing: -0.008em; color: var(--ink-2); max-width: 30em; text-wrap: pretty; }
-  .ctas { display: flex; flex-wrap: wrap; gap: 12px; }
+  .lede { font-size: 1.0625rem; line-height: 1.5; letter-spacing: -0.006em; color: var(--ink-2); max-width: 36em; text-wrap: pretty; }
+  .ctas { display: flex; flex-wrap: wrap; gap: 8px; }
+  .ctas .btn { flex: 1 1 auto; padding-inline: 12px; white-space: nowrap; }
   .btn-glass { background: var(--glass-strong); border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow); }
   .btn-glass:hover { background: var(--glass-strong); filter: brightness(1.03); }
-  @media (min-width: 901px) {
-    .hero-grid { grid-template-columns: max-content minmax(0, 1fr); }
+
+  /* The line between the words and the demo: what it works with on the left,
+     and the way in, right above the icon it names. */
+  .hero-strip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 22px 16px; margin: 22px 0 14px; font-size: 0.9375rem; line-height: 1.4; }
+  .compat { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+  .compat-label { color: var(--muted); }
+  .compat-open { display: none; }
+  .compat-list { display: inline-flex; gap: 16px; white-space: nowrap; }
+  .compat-item { display: inline-flex; align-items: center; gap: 7px; font-weight: 620; color: var(--ink); }
+  .compat-item img { width: 20px; height: 20px; }
+  .demo-cap { display: flex; align-items: center; gap: 10px; font-weight: 600; color: var(--ink-2); }
+  .live-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--working); animation: live 1.6s ease-in-out infinite alternate; }
+  @keyframes live { from { opacity: 1; } to { opacity: 0.35; } }
+
+  @container hero (max-width: 21rem) {
+    .ctas .btn-icon { display: none; }
+  }
+  @container hero (max-width: 17rem) {
+    .compat-list { flex-wrap: wrap; }
+  }
+  @container hero (min-width: 27rem) {
+    .ctas { gap: 12px; }
+    .ctas .btn { flex: none; padding-inline: 20px; }
+    .compat-open { display: inline; }
+  }
+  /* Wide enough for the headline on one line. */
+  @container hero (min-width: 42rem) {
+    h1 { font-size: clamp(2.5rem, 6cqi, 3.25rem); text-wrap: nowrap; }
+    .lede { font-size: 1.125rem; }
+  }
+  /* The claim on the left, what it is and what to do on the right. */
+  @container hero (min-width: 53rem) {
+    .hero-grid { grid-template-columns: max-content minmax(0, 1fr); gap: 24px clamp(40px, 5.5cqi, 80px); align-items: center; }
+    h1 { max-width: 8.8em; font-size: clamp(3rem, 5.9cqi, 5rem); text-wrap: balance; }
+    .hero-aside { gap: clamp(18px, 1.8cqi, 26px); }
+    .lede { font-size: clamp(1.0625rem, 0.45rem + 1.05cqi, 1.3125rem); max-width: 30em; text-wrap: balance; }
+    .hero-strip { margin: clamp(22px, 3.8vh, 36px) 0 16px; }
   }
 
-  .wide { display: none; }
-  @media (min-width: 901px) { .wide { display: inline; } }
-
-  /* Demo: the desktop is the shot, straight on the page. */
-  .demo { padding-bottom: clamp(16px, 2.5vw, 28px); }
-  .demo-cap { display: flex; align-items: center; justify-content: center; gap: 10px; font-weight: 600; font-size: 0.9375rem; color: var(--ink-2); margin: 0 4px 6px; }
-  .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--working); box-shadow: 0 0 0 0 var(--working); animation: live 2s ease-out infinite; }
-  @keyframes live { 0% { box-shadow: 0 0 0 0 rgba(63, 168, 119, 0.5); } 100% { box-shadow: 0 0 0 10px rgba(63, 168, 119, 0); } }
-  .compat { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
-  .compat-label { font-size: 0.9375rem; color: var(--muted); margin-right: 2px; }
-  .compat-item { display: inline-flex; align-items: center; gap: 7px; padding: 5px 12px 5px 9px; border-radius: 999px; font-weight: 600; font-size: 0.875rem; }
-  .compat-item img { width: 18px; height: 18px; border-radius: 4px; background: #f7f8fb; }
-
   /* Shared section heading */
-  .head-center { text-align: center; max-width: 40rem; margin: 0 auto clamp(20px, 3vw, 36px); }
+  .head-center { text-align: center; max-width: 46rem; margin: 0 auto clamp(20px, 3vw, 36px); }
   .head-center h2 { font-size: var(--step-2); line-height: 1.1; letter-spacing: -0.028em; font-weight: 720; text-wrap: balance; }
   .head-center p { margin-top: 14px; font-size: var(--step-1); line-height: 1.5; color: var(--ink-2); text-wrap: pretty; }
 
   /* Features: four cards, each with a small piece of the real UI */
   .label { text-align: center; font-size: 0.8125rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); margin-bottom: 20px; }
   .label-gap { margin-top: clamp(36px, 5vw, 56px); }
-  .features { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; max-width: 1040px; margin: 0 auto; }
-  .feat { display: flex; flex-direction: column; padding: 24px; }
-  .feat h3 { font-size: 1.1875rem; letter-spacing: -0.015em; margin-bottom: 6px; }
-  .feat p { color: var(--ink-2); font-size: 0.96875rem; line-height: 1.55; max-width: 34em; }
-  .feat { padding: 0; overflow: hidden; }
+  .features { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; max-width: 1120px; margin: 0 auto; }
+  .feat { display: flex; flex-direction: column; overflow: hidden; }
+  .feat h3 { font-size: 1.1875rem; line-height: 1.3; text-wrap: balance; letter-spacing: -0.015em; margin-bottom: 6px; }
+  .feat p { color: var(--ink-2); font-size: 0.96875rem; line-height: 1.55; max-width: 34em; text-wrap: pretty; }
   .feat-copy { padding: 24px 24px 4px; }
+  .feat { container: feat / inline-size; }
+  .signs { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 0.875rem; font-weight: 600; color: var(--ink-2); }
+  .signs li { display: inline-flex; align-items: center; gap: 7px; }
+  @container feat (max-width: 27rem) { .signs { display: grid; grid-template-columns: repeat(2, max-content); gap: 8px 28px; } }
+  .sign { display: grid; place-items: center; min-width: 20px; height: 20px; }
+  .sign img { width: 18px; height: 18px; }
+  /* As in the top bar: a result is a check in a green pill. */
+  .sign-pill { width: 30px; border-radius: 10px; background: #dcf1e5; box-shadow: inset 0 0 0 1px #1f8a4c; }
+  .sign-pill img { width: 12px; height: 12px; }
   .feat-shot { margin-top: auto; }
   .feat-shot :global(.ss-fit) { margin-inline: auto; }
 
@@ -326,24 +391,25 @@ const faq = [
   .note time { margin-left: auto; align-self: flex-start; font-size: 0.8125rem; color: #6b7280; }
   .note-old { opacity: 0.6; transform: scale(0.97); }
 
-  /* What is new, and what is next */
-  .plan { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 1040px; margin: 0 auto; padding: 12px 0; }
-  .plan-col { padding: 20px clamp(20px, 3vw, 36px) 12px; }
+  /* What is new, and what is next: six things in two columns, three in one. */
+  .plan { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); max-width: 1120px; margin: 0 auto; padding: 12px 0; }
+  .plan-col { padding: 20px clamp(20px, 2.6vw, 32px) 12px; }
   .plan-col + .plan-col { border-left: 1px solid var(--line); }
   .plan-col h3 { display: flex; align-items: center; gap: 9px; font-size: 0.9375rem; font-weight: 600; color: var(--muted); margin-bottom: 6px; }
   .plan-col h3 i { width: 8px; height: 8px; border-radius: 50%; background: var(--working); }
   .is-next h3 i { background: var(--waiting); }
-  .plan-col ul { list-style: none; margin: 0; padding: 0; }
-  .plan-col li { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 16px; align-items: center; padding: 16px 0; }
-  .plan-col li + li { border-top: 1px solid var(--line); }
+  .plan-col ul { list-style: none; margin: 0; padding: 0; display: grid; }
+  .is-now ul { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: clamp(20px, 2.6vw, 32px); }
+  .plan-col li { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 14px; align-items: start; padding: 16px 0; }
+  .is-now li:nth-child(n + 3), .is-next li + li { border-top: 1px solid var(--line); }
   .plan-icon { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; background: var(--glass-strong); box-shadow: var(--glass-shadow); color: var(--ink-2); }
   .plan-icon svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
   .is-next .plan-icon { color: var(--muted); }
-  .plan-col b { display: block; font-size: 1.125rem; font-weight: 650; letter-spacing: -0.014em; line-height: 1.3; }
-  .plan-col li span span { display: block; margin-top: 2px; font-size: 0.9375rem; line-height: 1.45; color: var(--muted); text-wrap: balance; }
+  .plan-col b { display: block; font-size: 1.0625rem; font-weight: 650; letter-spacing: -0.012em; line-height: 1.3; }
+  .plan-col li span span { display: block; margin-top: 2px; font-size: 0.9375rem; line-height: 1.45; color: var(--muted); text-wrap: pretty; }
 
   /* Also includes */
-  .also { list-style: none; padding: 0; margin: 0 auto; max-width: 1040px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+  .also { list-style: none; padding: 0; margin: 0 auto; max-width: 1120px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
   .glass-pill { display: inline-flex; align-items: baseline; gap: 8px; padding: 8px 14px; border-radius: 999px; background: var(--glass); box-shadow: var(--glass-shadow); border: 1px solid transparent; font-size: 0.875rem; }
   .glass-pill b { font-weight: 650; color: var(--ink); }
   .glass-pill span { color: var(--muted); font-size: 0.8125rem; }
@@ -352,35 +418,44 @@ const faq = [
   .video-frame video { width: 100%; height: 100%; }
 
   /* Install */
-  .install { max-width: 1040px; margin-inline: auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 24px 40px; align-items: center; padding: clamp(20px, 3vw, 36px); }
-  .install-copy h2 { font-size: var(--step-2); line-height: 1.1; letter-spacing: -0.028em; font-weight: 720; }
-  .install-copy p { margin-top: 14px; font-size: var(--step-1); line-height: 1.5; color: var(--ink-2); }
+  .install { max-width: 1120px; margin-inline: auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 24px 40px; align-items: center; padding: clamp(20px, 3vw, 36px); }
+  .install-copy h2 { text-wrap: balance; font-size: var(--step-2); line-height: 1.1; letter-spacing: -0.028em; font-weight: 720; }
+  .install-copy p { margin-top: 14px; font-size: 1.125rem; line-height: 1.5; color: var(--ink-2); text-wrap: pretty; }
   .install-copy .install-note { margin-top: 10px; font-size: var(--step--1); color: var(--muted); }
-  .terminal { min-width: 0; background: var(--log); color: var(--log-ink); border-radius: 16px; overflow: hidden; box-shadow: 0 18px 50px rgba(24, 30, 42, 0.22); }
+  .terminal { container-type: inline-size; min-width: 0; background: var(--log); color: var(--log-ink); border-radius: 16px; overflow: hidden; box-shadow: 0 18px 50px rgba(24, 30, 42, 0.22); }
   .terminal-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px 8px 16px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
   .term-dots { display: inline-flex; gap: 6px; }
   .term-dots i { width: 10px; height: 10px; border-radius: 50%; background: rgba(255, 255, 255, 0.18); }
-  .copy { font: 600 0.8125rem/1 var(--sans); color: #e6e9ef; background: rgba(255, 255, 255, 0.1); border: 0; border-radius: 8px; padding: 9px 12px; min-height: 34px; cursor: pointer; transition: background-color 120ms ease; }
+  .copy { font: 600 0.8125rem/1 var(--sans); color: #e6e9ef; background: rgba(255, 255, 255, 0.1); border: 0; border-radius: 8px; padding: 9px 14px; min-height: 40px; cursor: pointer; transition: background-color 120ms ease; }
   .copy:hover { background: rgba(255, 255, 255, 0.18); }
   .copy:active { transform: scale(0.97); }
-  .terminal pre { margin: 0; padding: 18px 18px 20px; overflow-x: auto; font-size: 0.875rem; line-height: 2; }
+  .terminal pre { margin: 0; padding: 18px 18px 20px; overflow-x: auto; font-size: clamp(0.6875rem, 2.95cqi, 0.875rem); line-height: 2; }
   .terminal code { background: none; padding: 0; font-size: inherit; }
   .terminal .line { display: block; }
   .prompt { color: #8b94a3; user-select: none; }
 
-  /* FAQ */
-  .faq { max-width: 1040px; margin: 0 auto; padding: 8px clamp(20px, 3vw, 36px); }
-  .faq details + details { border-top: 1px solid var(--line); }
-  .faq summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; gap: 24px; padding: 20px 0; font-weight: 650; }
+  /* FAQ: two short lists side by side. Each opens on its own, so an answer
+     only moves what is below it in the same list. */
+  .faq { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; max-width: 1120px; margin: 0 auto; }
+  .faq-group { padding: 18px 8px 8px; }
+  .faq-group h3 { padding: 0 16px 8px; font-size: 0.9375rem; font-weight: 600; color: var(--muted); }
+  .faq details { border-radius: 16px; transition: background-color 150ms ease-out; }
+  .faq details + details { margin-top: 2px; }
+  .faq details[open] { background: var(--glass-strong); }
+  .faq summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 52px; padding: 12px 16px; border-radius: 16px; font-weight: 630; line-height: 1.35; letter-spacing: -0.008em; text-wrap: balance; }
   .faq summary::-webkit-details-marker { display: none; }
-  .faq summary::after { content: "+"; flex: none; font: 400 1.25rem/1 var(--sans); color: var(--muted); transition: transform 200ms ease; }
-  .faq details[open] summary::after { transform: rotate(45deg); }
-  .faq details p { padding: 0 48px 20px 0; color: var(--ink-2); max-width: 40em; }
+  .faq summary:focus-visible { outline-offset: -2px; border-radius: 16px; }
+  /* A plus that becomes a minus. */
+  .faq summary i { flex: none; width: 28px; height: 28px; border-radius: 50%; color: var(--ink-2); transition: background-color 150ms ease-out;
+    background: linear-gradient(currentColor, currentColor) center / 11px 1.75px no-repeat, linear-gradient(currentColor, currentColor) center / 1.75px 11px no-repeat, var(--quiet); }
+  .faq details[open] summary i { background-size: 11px 1.75px, 0 0, auto; }
+  .faq details p { padding: 0 60px 18px 16px; color: var(--ink-2); font-size: 1rem; line-height: 1.55; text-wrap: pretty; }
+  .faq code { padding: 0.1em 0.35em; border-radius: 6px; background: var(--quiet); font-size: 0.875em; overflow-wrap: anywhere; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 
   /* Footer */
   .footer { padding-top: clamp(24px, 4vw, 48px); padding-bottom: 32px; }
   .foot { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 32px 64px; padding: clamp(24px, 3.5vw, 40px); }
-  .foot-brand p { margin-top: 10px; color: var(--ink-2); font-size: var(--step-1); font-weight: 600; letter-spacing: -0.01em; }
+  .foot-brand p { margin-top: 10px; color: var(--ink-2); font-size: var(--step-1); font-weight: 600; line-height: 1.35; letter-spacing: -0.01em; text-wrap: balance; }
   .brand-foot { display: inline-flex; align-items: center; gap: 10px; font-weight: 780; font-size: 1.125rem; color: var(--ink); }
   .foot-cta { margin-top: 20px; }
   .foot-nav { display: grid; grid-template-columns: repeat(2, minmax(0, auto)); gap: 24px clamp(24px, 5vw, 56px); }
@@ -392,18 +467,37 @@ const faq = [
     .feat:hover { box-shadow: var(--glass-shadow-hover); }
   }
 
-  @media (max-width: 900px) {
-    .install, .foot { grid-template-columns: 1fr; }
+  @media (max-width: 68rem) {
+    /* Even rows of short tiles, so no pill ends up on a line of its own. */
+    .also { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .glass-pill { flex-direction: column; gap: 1px; padding: 10px 14px; border-radius: 14px; }
+    .glass-pill span { line-height: 1.4; }
   }
-  @media (max-width: 760px) {
-    .features, .plan { grid-template-columns: 1fr; }
+  @media (max-width: 62rem) {
+    /* What is next moves under what is new, in one row. */
+    .plan { grid-template-columns: 1fr; }
     .plan-col + .plan-col { border-left: 0; border-top: 1px solid var(--line); }
+    .is-next ul { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: clamp(20px, 2.6vw, 32px); }
+    .is-next li + li { border-top: 0; }
   }
-  @media (max-width: 640px) {
-    .lede { font-size: var(--step-0); }
-    .ctas .btn { flex: 1 1 auto; }
-    .faq details p { padding-right: 0; }
-    .terminal pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  @media (max-width: 56rem) {
+    .install { grid-template-columns: 1fr; }
+    .is-next li { grid-template-columns: 1fr; gap: 10px; }
+  }
+  @media (max-width: 46rem) {
+    .faq { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 40rem) {
+    .features, .foot, .is-now ul, .is-next ul { grid-template-columns: 1fr; }
+    .is-now li + li, .is-next li + li { border-top: 1px solid var(--line); }
+    .is-next li { grid-template-columns: 40px minmax(0, 1fr); gap: 14px; }
+    .faq details p { padding-right: 16px; }
+    .also { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .terminal pre { padding: 14px; font-size: clamp(0.6875rem, 3.6cqi, 0.875rem); white-space: pre-wrap; overflow-wrap: anywhere; }
+  }
+  @media (pointer: coarse) {
+    .copy { min-height: 44px; }
+    .foot-nav a { min-height: 44px; display: flex; align-items: center; padding: 0; }
   }
   @media (prefers-reduced-motion: reduce) { .live-dot { animation: none; } }
 </style>

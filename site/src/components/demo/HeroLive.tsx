@@ -2,7 +2,7 @@
 // core (lib/core, through DemoEngine). A Stage frames it and plays a cursor
 // tour in which every click causes the next state; the moment the visitor
 // touches anything the tour stands down and the same engine is theirs.
-import {useCallback, useEffect, useReducer, useRef, useState} from 'react';
+import {useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState} from 'react';
 import {Stage} from '../stageshow/stage';
 import {useReducedMotion} from '../stageshow/reduced-motion';
 import type {Act} from '../stageshow/act';
@@ -14,27 +14,17 @@ type Provider = 'claude-code' | 'opencode';
 type Card = {provider: Provider; from: 'bar' | 'tile'} | null;
 type Mode = 'tour' | 'live';
 
-// Design sizes: the wide desktop, and a second design for the phone column.
-const WIDE = {w: 1180, h: 560};
-const COMPACT = {w: 358, h: 660};
-const DESK = {
-  wide: {x: 20, y: 20, w: 1140, h: 540},
-  compact: {x: 0, y: 0, w: 358, h: 660},
-};
-const WIN = {
-  wide: {left: 56, top: 118, width: 620, height: 300},
-  compact: {left: 10, top: 236, width: 338, height: 336},
-};
-const TILES = {
-  wide: [{left: 790, top: 132}, {left: 930, top: 250}],
-  compact: [{left: 48, top: 92}, {left: 214, top: 138}],
-};
-const REST = {wide: {x: 880, y: 400}, compact: {x: 250, y: 210}};
+// Sizes and places live in hero.css. The script only needs what it cannot ask
+// the page for: the width below which the phone layout applies, and the card.
+const PHONE_REM = 37.5;
+const CARD_REM = 21.25;
 
 function Motion({mode, token, amp, children}: {mode: string; token?: number; amp: number; children: React.ReactNode}) {
   // A new result (token) restarts its four hops; a question hops until it is answered.
   return <span className={`ga-m ga-m-${mode}`} style={{['--amp' as string]: `${amp}px`}} key={mode === 'attention' ? `a${token}` : mode}>{children}</span>;
 }
+
+const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 export default function HeroLive({base = '/'}: {base?: string}) {
   const [, rerender] = useReducer((x: number) => x + 1, 0);
@@ -57,6 +47,27 @@ export default function HeroLive({base = '/'}: {base?: string}) {
   const [run, setRun] = useState(0);
   const [announce, setAnnounce] = useState('');
   const [prompt, setPrompt] = useState('');
+
+  // The desktop is as wide as its column, at real size: the stage gets the
+  // measured width as its design width, so it never scales. Rem follows the
+  // visitor's text size.
+  const host = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({w: 1224, rem: 16, h: 472});
+  useIsoLayoutEffect(() => {
+    const el = host.current!;
+    const measure = () => setSize((old) => {
+      const next = {
+        w: el.clientWidth,
+        rem: parseFloat(getComputedStyle(document.documentElement).fontSize) || 16,
+        h: el.querySelector<HTMLElement>('.hl')?.offsetHeight || old.h,
+      };
+      return next.w === old.w && next.rem === old.rem && next.h === old.h ? old : next;
+    });
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   const lastStates = useRef<Record<string, string>>({});
   const bubbleTimers = useRef<Record<string, number>>({});
@@ -99,7 +110,11 @@ export default function HeroLive({base = '/'}: {base?: string}) {
     setCard({provider: 'claude-code', from: 'bar'});
   }, [reduced, e]);
 
-  const openCard = useCallback((provider: Provider, from: 'bar' | 'tile' = 'bar') => setCard({provider, from}), []);
+  const openCard = useCallback((provider: Provider, from: 'bar' | 'tile' = 'bar') => {
+    setToast(null); // the card says the same, and more
+    setBubbles((b) => ({...b, [provider]: null}));
+    setCard({provider, from});
+  }, []);
   const dismiss = useCallback((provider: Provider) => { e.acknowledge(provider); setCard(null); }, [e]);
   const openTerminal = useCallback((provider: Provider) => {
     setCard(null);
@@ -177,43 +192,54 @@ export default function HeroLive({base = '/'}: {base?: string}) {
   const touring = mode === 'tour' && !reduced;
 
   return (
-    <div className="hl-host" onPointerDownCapture={takeOver} onKeyDownCapture={takeOver}>
+    <div className="hl-host" ref={host} onPointerDownCapture={takeOver} onKeyDownCapture={takeOver}>
       <Stage
         key={run}
-        width={WIDE.w}
-        height={WIDE.h}
-        compact={{below: 700, width: COMPACT.w, height: COMPACT.h}}
+        width={size.w}
+        height={size.h}
+        compact={{below: PHONE_REM * size.rem, width: size.w, height: size.h}}
         initial={{}}
         poster={touring ? {} : undefined}
         script={touring ? tour : undefined}
-        cursor={touring ? {at: REST, style: 'arrow', ripple: true} : undefined}
+        cursor={touring ? {at: 'rest', style: 'arrow', ripple: true} : undefined}
         className="ga hl"
       >
         {(_s, rect, layout) => {
-          const desk = DESK[layout];
-          const win = WIN[layout];
-          const tiles = TILES[layout];
-          // The card hangs from the icon (or sits beside the tile) that opened it.
+          // The card hangs from the icon (or sits by the tile) that opened it,
+          // and stays inside the desktop.
+          const px = (rem: number) => rem * size.rem;
+          const phone = layout === 'compact';
+          const gut = px(phone ? 0.625 : 0.5);
+          const cw = Math.min(px(CARD_REM), size.w - 2 * gut);
+          const inside = (left: number) => Math.max(gut, Math.min(left, size.w - cw - gut));
           let cardBox: {left: number; top: number; notch: number | null} | null = null;
-          const cw = layout === 'compact' ? 326 : 340;
-          const gut = layout === 'compact' ? 16 : 8;
           if (card) {
             const r = rect(card.from === 'bar' ? `pi-${card.provider}` : `tile-${card.provider}`);
+            const cx = r.x + r.width / 2;
             if (card.from === 'bar') {
-              const cx = r.x + r.width / 2;
-              const left = Math.max(desk.x + gut, Math.min(cx - cw / 2, desk.x + desk.w - cw - gut));
-              cardBox = {left, top: desk.y + 42, notch: cx - left};
+              const left = inside(cx - cw / 2);
+              cardBox = {left, top: px(2.625), notch: cx - left};
+            } else if (phone) {
+              cardBox = {left: inside(cx - cw / 2), top: r.y + r.height + px(0.5), notch: null};
             } else {
-              const toLeft = r.x + r.width / 2 > desk.x + desk.w / 2;
-              const left = Math.max(desk.x + gut, Math.min(toLeft ? r.x - cw - 10 : r.x + r.width + 10, desk.x + desk.w - cw - gut));
-              cardBox = {left, top: Math.max(desk.y + 42, r.y - 4), notch: null};
+              const left = inside(cx > size.w / 2 ? r.x - cw - px(0.625) : r.x + r.width + px(0.625));
+              cardBox = {left, top: Math.max(px(2.625), Math.min(r.y - 4, size.h - px(19))), notch: null};
             }
           }
+          // A card can lie over the tiles. One that would stick out from under
+          // it, or its saying, steps out of the way until the card closes.
+          const covered = (provider: string) => {
+            if (!cardBox || (card!.from === 'tile' && card!.provider === provider)) return false;
+            const t = rect(`tile-${provider}`);
+            const aside = px(2.5), above = px(2);
+            return t.x + t.width + aside > cardBox.left && t.x - aside < cardBox.left + cw
+              && t.y + t.height > cardBox.top && t.y - above < cardBox.top + px(18);
+          };
           const cardAgent = card && agentOf(card.provider);
           const cardSession = card && e.session(card.provider);
           return (
             <>
-              <div className="ga-desk" style={{left: desk.x, top: desk.y, width: desk.w, height: desk.h}} role="region" aria-label="GlanceAgent demo desktop">
+              <div className="ga-desk" role="region" aria-label="GlanceAgent demo desktop">
                 <div className="ga-bar">
                   <span className="ga-ws" aria-hidden="true"><i /><i /><i /></span>
                   <span className="ga-clock" aria-hidden="true">Tue 24 Nov&ensp;10:42</span>
@@ -250,7 +276,7 @@ export default function HeroLive({base = '/'}: {base?: string}) {
                   const mark = markFor(agg);
                   return (
                     <button key={a.provider} type="button" data-target={`tile-${a.provider}`}
-                      className={`ga-tile is-${st}`} style={tiles[i]}
+                      className={`ga-tile ga-tile-${i} is-${st}`} data-covered={covered(a.provider) || undefined}
                       aria-label={`${a.name} desktop tile: ${(STATE_LABEL as any)[st]}. Open preview`}
                       onClick={() => openCard(a.provider, 'tile')}>
                       <Motion mode={motionFor(agg)} token={agg?.attentionSince} amp={4}><span className="ga-tile-face"><img src={logo(a)} alt="" width="24" height="24" />{mark && <img className="ga-sign" src={signImage(mark)} alt="" />}</span></Motion>
@@ -261,7 +287,7 @@ export default function HeroLive({base = '/'}: {base?: string}) {
                 })}
 
                 {winOpen ? (
-                  <section className="ga-win" style={win} aria-label="Terminal">
+                  <section className="ga-win" aria-label="Terminal">
                     <header className="ga-win-head">
                       <span className="ga-win-title">{tabAgent.project}</span>
                       <button type="button" className="ga-win-btn" aria-label="Minimize the terminal" onClick={() => setWinOpen(false)}>
@@ -301,19 +327,19 @@ export default function HeroLive({base = '/'}: {base?: string}) {
                 ) : (
                   <button type="button" className="ga-btn ga-btn-primary ga-dock" onClick={() => setWinOpen(true)}>Show the terminal</button>
                 )}
-                <span data-target="rest" className="hl-rest" style={{left: REST[layout].x - desk.x, top: REST[layout].y - desk.y}} />
+                <span data-target="rest" className="hl-rest" />
               </div>
 
               {toast && (
-                <button type="button" className="ga-toast" style={{top: desk.y + 42, left: desk.x + desk.w / 2}}
-                  onClick={() => { setToast(null); openCard(toast.provider, 'bar'); }}>
+                <button type="button" className="ga-toast"
+                  onClick={() => openCard(toast.provider, 'bar')}>
                   <span className="ga-toast-icon"><img src={logo(agentOf(toast.provider))} alt="" width="20" height="20" /></span>
                   <span><b>{toast.title}</b><small>{toast.body}</small></span>
                 </button>
               )}
 
               {card && cardBox && cardBox.notch != null && (
-                <span className="ga-notch" style={{left: cardBox.left + cardBox.notch - 7, top: cardBox.top - 7}} aria-hidden="true" />
+                <span className="ga-notch" style={{left: cardBox.left + cardBox.notch - px(0.4375), top: cardBox.top - px(0.4375)}} aria-hidden="true" />
               )}
               {card && cardBox && cardSession && cardAgent && (
                 <div className="ga-card" style={{left: cardBox.left, top: cardBox.top, width: cw}} role="dialog" aria-label={`${cardAgent.name} preview`}>
@@ -350,8 +376,8 @@ export default function HeroLive({base = '/'}: {base?: string}) {
 
       <div className="ga ga-controls">
         <div className="ga-tour">
-          <p>{touring ? 'The tour plays on its own. Touch anything to take over.' : 'You are in control. Drive each agent below, or click an icon in the top bar.'}</p>
-          <button type="button" className="ga-btn" data-tour-toggle onClick={toggleTour}>{touring ? 'Pause the tour' : 'Replay the tour'}</button>
+          <p>{touring ? 'This plays on its own. Click anything to take over.' : 'Your turn. Click an icon or a button.'}</p>
+          <button type="button" className="ga-btn" data-tour-toggle onClick={toggleTour}>{touring ? 'Pause' : 'Replay'}</button>
         </div>
         {AGENTS.map((a: any) => {
           const s = e.session(a.provider);
@@ -365,7 +391,7 @@ export default function HeroLive({base = '/'}: {base?: string}) {
                 <button type="button" className="ga-btn" disabled={st !== State.WORKING} onClick={() => e.ask(a.provider)}>{a.provider === 'opencode' ? 'Ask a question' : 'Ask for approval'}</button>
                 <button type="button" className="ga-btn" disabled={st !== State.WAITING} onClick={() => e.approve(a.provider)}>{a.ask.button}</button>
                 <button type="button" className="ga-btn" disabled={!busy} onClick={() => e.finish(a.provider)}>Finish</button>
-                <button type="button" className="ga-btn" disabled={!busy} onClick={() => e.fail(a.provider)}>Throw an error</button>
+                <button type="button" className="ga-btn" disabled={!busy} onClick={() => e.fail(a.provider)}>Fail</button>
               </span>
             </div>
           );
