@@ -4,7 +4,7 @@ See what Claude Code and OpenCode are doing, right in your GNOME top bar.
 
 ![GlanceAgent in the top bar, with a card that shows an agent waiting for approval](docs/glanceagent.png)
 
-* **Working:** the icon moves gently.
+* **Working:** the icon moves gently, in small steps.
 * **Needs you:** the icon hops and says "need you!". A padlock means the agent
   asks for approval, a speech bubble means it has a question.
 * **Done:** the icon hops a few times, then keeps a green check beside it until

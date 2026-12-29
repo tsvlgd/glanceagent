@@ -14,6 +14,7 @@ import {processIdentity, listProcesses} from './lib/procs.js';
 import {PROVIDERS, providerInfo} from './lib/providers.js';
 import {Notifier} from './lib/notifier.js';
 import {EdgeIndicators} from './lib/ui/indicators.js';
+import {isStepping} from './lib/ui/motion.js';
 import {PreviewCard} from './lib/ui/preview.js';
 import {focusTerminal, openTerminal, focusInfo} from './lib/windows.js';
 import {isWatching} from './lib/core/presence.js';
@@ -244,6 +245,7 @@ export default class AiActivityMonitorExtension extends Extension {
                 panelBoxes: Object.fromEntries(['_leftBox', '_centerBox', '_rightBox'].map(b => [b, rect(Main.panel[b])])),
                 previewRect: rect(this._preview.actor),
                 barFailures,
+                stepping: isStepping(),
                 monitors: Main.layoutManager.monitors.map(m => ({x: m.x, y: m.y, w: m.width, h: m.height})),
                 input: {modalCount: Main.modalCount, grabActor: String(global.stage.get_grab_actor?.() ?? null),
                     dateMenuOpen: Main.panel.statusArea.dateMenu?.menu?.isOpen ?? null},

@@ -37,10 +37,15 @@
 
 /* Motion, mirrored from lib/ui/motion.js */
 .ga-m { display: inline-grid; place-items: center; }
-.ga-m-work { animation: ga-work 380ms ease-in-out infinite alternate; }
+.ga-m-work { animation: ga-work 960ms step-end infinite; }
 .ga-m-attention { animation: ga-hop 750ms linear 4; }
 .ga-m-ask { animation: ga-hop 750ms linear infinite; }
-@keyframes ga-work { from { transform: translateY(0); } to { transform: translateY(calc(-1 * var(--amp))); } }
+@keyframes ga-work {
+  0%, 100% { transform: translateY(0); }
+  16.67%, 83.33% { transform: translateY(calc(var(--amp) / -3)); }
+  33.33%, 66.67% { transform: translateY(calc(var(--amp) / -1.5)); }
+  50% { transform: translateY(calc(-1 * var(--amp))); }
+}
 @keyframes ga-hop {
   0% { transform: translateY(0); animation-timing-function: ease-out; }
   22.6% { transform: translateY(calc(-1 * var(--amp) - 2px)); animation-timing-function: ease-in; }

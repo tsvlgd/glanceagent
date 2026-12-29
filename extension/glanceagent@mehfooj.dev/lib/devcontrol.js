@@ -16,6 +16,8 @@ export class DevControl {
         this._path = path;
         this._api = api;
         this._offset = 0;
+        this._frames = 0;
+        this._framesId = 0;
         GLib.file_set_contents(path, '');
         GLib.file_set_contents(`${path}.log`, '');
         this._monitor = Gio.File.new_for_path(path).monitor_file(Gio.FileMonitorFlags.NONE, null);
@@ -175,6 +177,16 @@ export class DevControl {
                 St.Settings.get().uninhibit_animations();
                 result = {enabled: St.Settings.get().enable_animations};
                 break;
+            case 'reduced-motion':
+                // reduced-motion on | off: the switch in GNOME's accessibility settings.
+                new Gio.Settings({schema_id: 'org.gnome.desktop.interface'}).set_boolean('enable-animations', args[0] !== 'on');
+                result = {reduced: args[0]};
+                break;
+            case 'frames':
+                // Frames drawn since the first call.
+                this._framesId ||= global.stage.connect('after-paint', () => this._frames++);
+                result = {frames: this._frames};
+                break;
             case 'stall':
                 // stall <ms>: the shell hangs, as it does on a busy computer.
                 GLib.usleep(Number(args[0]) * 1000);
@@ -203,6 +215,9 @@ export class DevControl {
     }
 
     destroy() {
+        if (this._framesId)
+            global.stage.disconnect(this._framesId);
+        this._framesId = 0;
         this._monitor?.cancel();
         this._monitor = null;
     }
