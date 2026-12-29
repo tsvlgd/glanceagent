@@ -18,6 +18,7 @@ import {PreviewCard} from './lib/ui/preview.js';
 import {focusTerminal, openTerminal, focusInfo} from './lib/windows.js';
 import {isWatching} from './lib/core/presence.js';
 import {attachment} from './lib/core/attachment.js';
+import {remedy} from './lib/core/selfcheck.js';
 import {nextReminder, REMIND_SECONDS} from './lib/core/attention.js';
 import {DesktopState} from './lib/desktopstate.js';
 import {release} from './lib/core/roaming.js';
@@ -28,6 +29,10 @@ const DECAY_SECONDS = 15;
 const ENDED_LINGER_MS = 2500;
 const NO_PID_STALE_SECONDS = 12 * 3600;
 const DETACH_GRACE_SECONDS = 20;
+// Times our icons broke the top bar since login. Not part of enable(): locking
+// the screen must not grant another try.
+let barFailures = 0;
+
 const ATTENTION_STATES = new Set([State.WAITING, State.COMPLETED, State.ERROR]);
 
 // A state the user should look at, newly reached (or a different question).
@@ -101,6 +106,7 @@ export default class AiActivityMonitorExtension extends Extension {
 
         this._livenessId = GLib.timeout_add_seconds(GLib.PRIORITY_LOW, LIVENESS_SECONDS, () => {
             this._checkLiveness(false);
+            this._checkBar();
             return GLib.SOURCE_CONTINUE;
         });
         // Test harness only: honoured solely for a path inside the harness's own
@@ -197,6 +203,14 @@ export default class AiActivityMonitorExtension extends Extension {
                 this._settings.set_value(key, GLib.Variant.parse(null, text, null, null));
                 return {[key]: this._settings.get_value(key).print(true)};
             },
+            // Put an icon where no icon can be, as a failed animation would.
+            misplaceIcon: provider => {
+                const icon = this._panel.iconFor(provider);
+                if (!icon)
+                    return {error: `no icon for ${provider}`};
+                icon.icon.translation_y = -1e15;
+                return {offset: icon.offset};
+            },
             // Shorter waits, so that a check does not take minutes.
             setTiming: (remind, detach) => {
                 this._remindSeconds = remind;
@@ -210,7 +224,7 @@ export default class AiActivityMonitorExtension extends Extension {
                 monitors: Main.layoutManager.monitors.map(m => ({x: m.x, y: m.y, w: m.width, h: m.height})),
                 input: {modalCount: Main.modalCount, grabActor: String(global.stage.get_grab_actor?.() ?? null),
                     dateMenuOpen: Main.panel.statusArea.dateMenu?.menu?.isOpen ?? null},
-                panel: this._panel.icons.map(i => ({provider: i.provider, motion: i.motion, hops: i.hops, moving: i.moving, rect: rect(i.button),
+                panel: this._panel.icons.map(i => ({provider: i.provider, motion: i.motion, hops: i.hops, moving: i.moving, offset: i.offset, rect: rect(i.button),
                     count: i.count.visible ? i.count.text : null,
                     bubble: i.bubble.visible ? i.bubble.text : null, tooltip: i.tooltip.visible})),
                 tiles: this._indicators.tiles.map(t => ({provider: t.provider, shown: t.shown, bouncing: t.bouncing, motion: t.motion, hops: t.hops, moving: t.moving,
@@ -414,6 +428,19 @@ export default class AiActivityMonitorExtension extends Extension {
             this._scheduleRender();
     }
 
+    // Icons at an impossible place blank the whole top bar: take them out, put
+    // them back once, and leave them out if it happens again.
+    _checkBar() {
+        if (!this._panel.broken)
+            return;
+        barFailures++;
+        const again = remedy(barFailures) === 'rebuild';
+        console.warn(`GlanceAgent: an icon was drawn at an impossible place; the top bar icons were ${again ? 'reset' : 'removed until the next login'}.`);
+        this._preview.close(); // it may hang from one of these icons
+        this._panel.render(new Map(), {animate: false});
+        this._scheduleRender();
+    }
+
     // Shared server providers: is a client process still in the session dir?
     // Returns true when the session was ended, hidden or shown again.
     _checkAttached(s, pattern, cache, now) {
@@ -492,7 +519,8 @@ export default class AiActivityMonitorExtension extends Extension {
         this._indicators.render(this._settings.get_boolean('desktop-tiles') ? groups : new Map());
         this._applyCover();
         const animate = this._settings.get_boolean('animate-working') && St.Settings.get().enable_animations;
-        this._panel.render(this._settings.get_boolean('panel-indicators') ? groups : new Map(), {animate});
+        const inBar = this._settings.get_boolean('panel-indicators') && remedy(barFailures) === 'rebuild';
+        this._panel.render(inBar ? groups : new Map(), {animate});
         if (this._preview.isOpen) {
             const agg = groups.get(this._preview.provider);
             if (agg)

@@ -169,6 +169,14 @@ export class DevControl {
                 St.Settings.get().uninhibit_animations();
                 result = {enabled: St.Settings.get().enable_animations};
                 break;
+            case 'stall':
+                // stall <ms>: the shell hangs, as it does on a busy computer.
+                GLib.usleep(Number(args[0]) * 1000);
+                result = {stalled: args[0]};
+                break;
+            case 'misplace':
+                result = this._api.misplaceIcon(args[0]);
+                break;
             case 'state':
                 result = this._api.dump();
                 break;

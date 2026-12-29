@@ -11,6 +11,7 @@ import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 
 import {motionFor} from '../core/attention.js';
 import {fitInside, monitorAt} from '../core/screens.js';
+import {isImpossible} from '../core/selfcheck.js';
 import {State} from '../core/model.js';
 import {providerInfo} from '../providers.js';
 import {hoverPhrase} from './indicators.js';
@@ -92,6 +93,20 @@ class PanelIcon {
 
     get moving() {
         return this._motion.active;
+    }
+
+    // Vertical shift by the motion (test harness only).
+    get offset() {
+        return this.icon.translation_y;
+    }
+
+    // What the icon paints, relative to its slot; null while it has no layout.
+    get paintBox() {
+        const v = this.container.get_paint_volume();
+        if (!v)
+            return null;
+        const {x, y} = v.get_origin();
+        return {x, y, width: v.get_width(), height: v.get_height()};
     }
 
     update(agg, {animate}) {
@@ -209,6 +224,11 @@ export class PanelIndicators {
 
     get icons() {
         return [...this._icons.values()];
+    }
+
+    // An icon drawn at an impossible place blanks the whole bar.
+    get broken() {
+        return this.icons.some(icon => isImpossible(icon.paintBox));
     }
 
     // Default slot: right after the workspace indicator, in provider order.

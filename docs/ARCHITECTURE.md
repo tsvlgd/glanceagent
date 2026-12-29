@@ -90,6 +90,12 @@ draws the icons, the card and the notifications.
    roaming, and roaming tiles bounce off it. A double click on a parked tile,
    or Release all in the preferences, removes the saved position. The rule
    lives in the pure `lib/core/roaming.js` so Node tests cover it.
+10. **One texture for the bar.** GNOME draws the whole top bar through one
+   texture sized to everything in it, so a single icon at an impossible place
+   blanks every item. Endless motion is therefore a chain of short animations,
+   never one repeating animation, which breaks after a stall. As a safety net,
+   the 4 second sweep checks what our icons paint: impossible once, they are
+   taken out and put back; twice, they stay out until the next login.
 
 ## State machine
 
