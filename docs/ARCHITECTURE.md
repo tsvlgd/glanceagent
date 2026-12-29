@@ -94,8 +94,9 @@ draws the icons, the card and the notifications.
    texture sized to everything in it, so a single icon at an impossible place
    blanks every item. Endless motion is therefore a chain of short animations,
    never one repeating animation, which breaks after a stall. As a safety net,
-   the 4 second sweep checks what our icons paint: impossible once, they are
-   taken out and put back; twice, they stay out until the next login.
+   a check every 4 seconds looks at what our icons paint: impossible once, they
+   are taken out and put back; twice, they stay out until the next login and one
+   notification says so. Agents keep notifying.
 
 ## State machine
 

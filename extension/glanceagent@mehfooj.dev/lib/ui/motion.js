@@ -122,7 +122,7 @@ export class Motion {
     }
 
     // One way up or down, then the other. Never one ease with repeatCount and
-    // autoReverse: when the shell stalls for about a second (at times half),
+    // autoReverse: when the shell stalls (450 ms is already enough),
     // Clutter's timeline loses the sign of the overflow and the icon jumps
     // billions of pixels away. The top bar is drawn through one texture sized
     // to everything in it, so the whole bar then goes blank.

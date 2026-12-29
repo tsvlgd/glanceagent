@@ -174,8 +174,8 @@ export class DevControl {
                 GLib.usleep(Number(args[0]) * 1000);
                 result = {stalled: args[0]};
                 break;
-            case 'misplace':
-                result = this._api.misplaceIcon(args[0]);
+            case 'risky-motion':
+                result = this._api.riskyMotion(args[0]);
                 break;
             case 'state':
                 result = this._api.dump();

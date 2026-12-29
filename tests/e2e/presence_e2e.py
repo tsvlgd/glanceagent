@@ -462,32 +462,59 @@ ctl("set", "approvals-get-through", "true"); ctl("dnd", "off"); ctl("tray-clear"
 for name in (odd, odd2):
     os.unlink(os.path.join(SPOOL, f"claude-code--{name}.jsonl"))
 
-# O. The shell hangs for a moment while the icon moves. It must carry on from
-# where it was: an icon far away blanks the whole top bar.
+# O. The shell hangs for a moment while the icon and the tile move. They must
+# carry on from where they were: an icon far away blanks the whole top bar.
+ctl("set", "show-on", "'always'")
 emit(S1, "prompt", detail="go on", title=T1); wait_state(S1, "working")
-offsets = []
-for i in range(6):
-    ctl("stall", "1500"); time.sleep(0.2 + i * 0.07)
-    offsets.append(panel(state())["offset"])
-check("O after a hang: the icon still moves within its slot", panel(state())["motion"] == "work" and all(-3.01 <= o <= 0.01 for o in offsets), offsets)
-seen = set()
+def offsets():
+    st = state()
+    return panel(st)["offset"], tile(st)["offset"]
+seen = []
+for i, ms in enumerate((100, 250, 400, 450, 500, 600, 700) * 3 + (1500,) * 3):
+    ctl("stall", str(ms)); time.sleep(0.05 + i % 5 * 0.07)
+    seen.append((ms, *offsets()))
+check("O after short and long hangs: icon and tile stay in their slots",
+      all(-3.01 <= icon <= 0.01 and -4.01 <= t <= 0.01 for _, icon, t in seen) and state()["barFailures"] == 0, seen)
+seen = []
 for _ in range(12):
-    seen.add(round(panel(state())["offset"], 1)); time.sleep(0.07)
-check("O and it did not stop", len(seen) > 2, sorted(seen))
+    seen.append(offsets()); time.sleep(0.07)
+check("O and both still move", all(len({round(o[n], 1) for o in seen}) > 2 for n in (0, 1)), seen)
+ctl("set", "show-on", "'desktop'")
 
-# P. Whatever puts an icon at an impossible place, the bar repairs itself once
-# and drops the icons the second time. Last: they stay out until the next login.
+# P. Should an animation break all the same, the bar repairs itself once and
+# drops the icons the second time. The animation keeps running, as a real one
+# would. Last: the icons stay out until the next login.
+def break_icon():
+    ctl("risky-motion", "claude-code"); time.sleep(0.5)
+    ctl("stall", "1500")
+
 emit(S1, "session_end", reason="other"); emit(S2, "session_end", reason="other")
 wait_for(lambda st: panel(st) is None)
+focus("notes.txt")
 P1 = f"p1-{RUN}"
 emit(P1, "prompt", pid=os.getpid()); emit(P1, "turn_complete")
 check("P a still icon", wait_for(lambda st: panel(st) and not panel(st)["moving"]), panel(state()))
-ctl("misplace", "claude-code")
-check("P misplaced once: back in its slot", wait_for(lambda st: panel(st) and abs(panel(st)["offset"]) < 10, 12), panel(state()))
+break_icon()
+check("P broken once: noticed, back in its slot", wait_for(lambda st: st["barFailures"] == 1 and panel(st) and abs(panel(st)["offset"]) < 10, 10), (state()["barFailures"], panel(state())))
 wait_for(lambda st: panel(st) and not panel(st)["moving"])
-ctl("misplace", "claude-code")
-check("P misplaced again: out of the bar", wait_for(lambda st: not st["panel"], 12), state()["panel"])
+ctl("tray-clear"); time.sleep(0.2)
+def titles(st):
+    return [t for src in st["notifications"] for t in src["items"]]
+OUT = "GlanceAgent took its icons out of the top bar"
+break_icon()
+check("P broken again: out of the bar", wait_for(lambda st: st["barFailures"] == 2 and not st["panel"], 10), (state()["barFailures"], state()["panel"]))
+check("P one notification says so", titles(state()).count(OUT) == 1, state()["notifications"])
 check("P the desktop tiles stay", tile(state()) is not None, state()["tiles"])
+
+# Without icons an approval still reaches the user, and goes when answered.
+ASKS = "Claude Code needs your approval"
+emit(P1, "permission", detail="Approve: Bash", request="p1")
+check("P without icons: an approval shows its banner", wait_for(lambda st: st["banner"] == ASKS), (state()["banner"], titles(state())))
+check("P without icons: both notifications are there", sorted(titles(state())) == sorted([ASKS, OUT]), titles(state()))
+emit(P1, "permission_resolved", request="p1")
+check("P without icons: answered, withdrawn", wait_for(lambda st: titles(st) == [OUT]), titles(state()))
+time.sleep(5)
+check("P later: still out, not told again", not state()["panel"] and titles(state()) == [OUT], (state()["panel"], titles(state())))
 emit(P1, "session_end", reason="other")
 
 # Leave nothing behind for the next run: end sessions, close windows.
