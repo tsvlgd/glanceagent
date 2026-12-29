@@ -186,15 +186,94 @@ test('two agents waiting: resolving one keeps waiting on the other', () => {
     assert.equal(s.detail, 'B?');
 });
 
-test('without request ids, any later event of an agent settles its prompt and a finished turn clears all', () => {
+test('without request ids, any later event of an agent settles its prompt', () => {
     for (const kind of ['activity', 'tool_start', 'tool_end', 'permission_resolved']) {
         const st = new SessionStore();
         run(st, [ev('session_start'), ev('prompt'), ev('permission', {detail: 'A'}), ev(kind)]);
         assert.equal(st.get('claude-code:s1').state, State.WORKING, kind);
     }
+});
+
+test('a subagent that waits outlives the end of the main turn', () => {
+    for (const [end, state] of [['turn_complete', State.COMPLETED], ['turn_error', State.ERROR]]) {
+        for (const running of [['kid'], ['other'], undefined]) {
+            const st = new SessionStore();
+            const get = () => st.get('claude-code:s1');
+            run(st, [ev('session_start'), ev('prompt'), ev('permission', {agent: 'kid', detail: 'Approve: ls'}), ev(end, {detail: 'over', running})]);
+            assert.deepEqual([get().state, get().detail], [State.WAITING, 'Approve: ls'], end);
+            run(st, [ev('permission_resolved', {agent: 'other'})]);
+            assert.equal(get().state, State.WAITING, 'another subagent answers nothing here');
+            run(st, [ev('permission_resolved', {agent: 'kid'})]);
+            assert.deepEqual([get().state, get().detail], [state, 'over'], 'the main agent is as it was');
+        }
+    }
+});
+
+test('a question of a subagent that is written just after the main turn ended still shows', () => {
     const st = new SessionStore();
-    run(st, [ev('session_start'), ev('prompt'), ev('permission', {agent: 'sub'}), ev('turn_complete')]);
-    assert.equal(st.get('claude-code:s1').state, State.COMPLETED);
+    run(st, [ev('session_start'), ev('prompt')]);
+    const ts = (T += 1);
+    run(st, [ev('turn_complete', {ts: ts + 0.5, running: ['kid']}), ev('permission', {agent: 'kid', ts})]);
+    assert.equal(st.get('claude-code:s1').state, State.WAITING);
+});
+
+test('an interrupt after the main turn leaves a subagent that waits alone', () => {
+    const st = new SessionStore();
+    run(st, [ev('session_start'), ev('prompt'), ev('permission', {agent: 'kid'}), ev('turn_complete', {running: ['kid']}), ev('turn_interrupted')]);
+    assert.equal(st.get('claude-code:s1').state, State.WAITING);
+});
+
+test('an approval of a subagent whose refusal nobody reported does not ask forever', () => {
+    const asks = (...more) => {
+        const st = new SessionStore();
+        run(st, [ev('session_start'), ev('prompt'), ev('permission', {agent: 'kid'}), ...more]);
+        return st.get('claude-code:s1').state;
+    };
+    assert.equal(asks(ev('turn_complete', {running: []})), State.COMPLETED, 'no subagent runs any more');
+    assert.equal(asks(ev('turn_complete', {running: ['kid']}), ev('prompt')), State.WAITING, 'it still runs');
+    assert.equal(asks(ev('turn_complete', {running: ['kid']}), ev('prompt'), ev('turn_complete', {running: []})), State.COMPLETED);
+    assert.equal(asks(ev('turn_complete'), ev('prompt')), State.WORKING, 'not known: until the next prompt');
+    assert.equal(asks(ev('turn_complete', {running: ['other']}), ev('prompt')), State.WORKING);
+    assert.equal(asks(ev('turn_complete', {running: []}), ev('permission', {agent: 'late'}), ev('prompt')), State.WAITING, 'asked after the turn');
+});
+
+test('what a subagent does after the main turn changes nothing and alerts nobody', () => {
+    const st = new SessionStore();
+    const get = () => st.get('claude-code:s1');
+    const told = events => run(st, events).map(r => r?.notify?.kind).filter(Boolean);
+    told([ev('session_start'), ev('prompt'), ev('tool_start', {agent: 'kid', detail: 'Running ls'})]);
+    assert.equal(get().state, State.WORKING);
+    T += 60;
+    assert.deepEqual(told([ev('turn_complete')]), ['completed']);
+    st.acknowledge('claude-code:s1');
+    const log = get().recent.length;
+    assert.deepEqual(told([ev('tool_end', {agent: 'kid'}), ev('activity', {agent: 'kid', detail: 'Thinking'}), ev('tool_start', {agent: 'kid', detail: 'Running pwd'}),
+        ev('tool_error', {agent: 'kid', detail: 'failed'}), ev('permission_resolved', {agent: 'kid'})]), []);
+    assert.deepEqual([get().state, get().acknowledged, get().recent.length], [State.COMPLETED, true, log]);
+    T += 60;
+    assert.deepEqual(told([ev('permission', {agent: 'kid', detail: 'Approve: ls'})]), ['approval'], 'only a question gets through');
+    T += 60;
+    assert.deepEqual(told([ev('tool_end', {agent: 'kid'})]), [], 'back to a result that is no news');
+    assert.deepEqual([get().state, get().acknowledged], [State.COMPLETED, true]);
+    run(st, [ev('prompt', {detail: 'Background task update'})]);
+    assert.equal(get().state, State.WORKING, 'its result starts a new main turn');
+});
+
+test('an error of the main agent is told once the subagent has its answer', () => {
+    const st = new SessionStore();
+    run(st, [ev('session_start'), ev('prompt'), ev('permission', {agent: 'kid'}), ev('turn_error', {detail: 'overloaded'})]);
+    const [r] = run(st, [ev('tool_end', {agent: 'kid'})]);
+    assert.deepEqual([r.session.state, r.notify?.kind], [State.ERROR, 'error']);
+});
+
+test('one main session that finishes or is answered leaves the approval of another alone', () => {
+    const st = new SessionStore();
+    const b = (kind, extra = {}) => ev(kind, {session: 's2', ...extra});
+    run(st, [ev('session_start'), b('session_start'), ev('prompt'), b('prompt'), ev('permission', {detail: 'Approve: one'}), b('permission', {detail: 'Approve: two'})]);
+    run(st, [b('tool_end'), b('turn_complete', {running: []})]);
+    assert.deepEqual(['s1', 's2'].map(s => st.get(`claude-code:${s}`).state), [State.WAITING, State.COMPLETED]);
+    const shown = st.byProvider().get('claude-code');
+    assert.deepEqual([shown.state, shown.count, shown.primary.detail], [State.WAITING, 2, 'Approve: one']);
 });
 
 test('with request ids, only the same request or an unnamed event of that agent settles a prompt', () => {

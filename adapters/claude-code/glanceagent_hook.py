@@ -300,6 +300,19 @@ def describe_question(tool, tool_input):
     return first_line(q, 120) or "Question for you"
 
 
+# Background work whose id is never the id of a subagent.
+NO_SUBAGENT = ("shell", "monitor")
+
+
+def running_subagents(payload):
+    """{"running": ids} at the end of a turn, or {} when that is not known for sure."""
+    tasks = payload.get("background_tasks")
+    if not isinstance(tasks, list) or not all(isinstance(t, dict) for t in tasks):
+        return {}
+    others = [t for t in tasks if t.get("type") not in NO_SUBAGENT]
+    return {"running": [str(t.get("id", ""))[:64] for t in others][:32]}
+
+
 def map_event(payload):
     """Return (kind, extra) for a Claude Code hook payload, or None to skip."""
     name = payload.get("hook_event_name", "")
@@ -340,7 +353,10 @@ def map_event(payload):
             return "idle_hint", {}
         return None
     if name == "Stop":
-        return None if sub else ("turn_complete", {})
+        return None if sub else ("turn_complete", running_subagents(payload))
+    if name == "SubagentStop":
+        # The only sign of a refused or cancelled approval of a subagent.
+        return ("permission_resolved", {}) if sub else None
     if name == "Interrupt":
         # Esc, or No to an approval. The tool that ran or waited reports nothing more.
         # From a subagent it says nothing about the main agent or other subagents.
@@ -350,7 +366,7 @@ def map_event(payload):
         if isinstance(err, dict):
             err = err.get("type") or err.get("message") or "unknown"
         # Observed: {"error": "model_not_found"}; values are snake_case codes.
-        return "turn_error", {"detail": f"Stopped: {first_line(str(err), 80).replace('_', ' ')}"}
+        return "turn_error", {"detail": f"Stopped: {first_line(str(err), 80).replace('_', ' ')}", **running_subagents(payload)}
     if name == "PreCompact":
         return "activity", {"detail": "Compacting context"}
     if name == "SessionEnd":
@@ -436,7 +452,7 @@ def build_event(payload, now=None):
         "kind": kind,
         "cwd": payload.get("cwd", "") if isinstance(payload.get("cwd"), str) else "",
     }
-    event.update({k: v for k, v in extra.items() if v})
+    event.update({k: v for k, v in extra.items() if v or k == "running"})
     # Subagent hooks share the session id; agent_id tells their prompts apart.
     if isinstance(payload.get("agent_id"), str) and payload["agent_id"]:
         event["agent"] = payload["agent_id"][:64]

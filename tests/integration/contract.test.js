@@ -86,3 +86,18 @@ test('claude: a question and an approval keep their text until they are answered
     shows(send('Notification', notice), 'approval', 'Claude needs your permission');
     fs.rmSync(dir, {recursive: true});
 });
+
+// An install from before SubagentStop was registered: nothing reports the refusal
+// of a subagent's approval, but the next end of a main turn does not list it.
+test('claude: a refused subagent does not ask forever when SubagentStop is not registered', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimon-'));
+    const {steps} = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/claude-code-2.1.358.json'), 'utf8'));
+    const seen = [];
+    for (const {session, event} of steps.filter(s => s.session === 'session-3' && s.event.hook_event_name !== 'SubagentStop')) {
+        execFileSync('python3', [HOOK], {input: JSON.stringify(event), env: {...process.env, AIMON_SPOOL_DIR: dir}});
+        if (event.hook_event_name === 'Stop')
+            seen.push([event.background_tasks.length, replay(dir).get(`claude-code:${session}`).state]);
+    }
+    assert.deepEqual(seen, [[1, 'waiting'], [0, 'completed'], [1, 'waiting'], [0, 'completed'], [0, 'completed']]);
+    fs.rmSync(dir, {recursive: true});
+});

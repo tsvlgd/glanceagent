@@ -52,7 +52,7 @@ print(json.dumps(claude_hooks.wanted_events({})))`, path.join(ROOT, 'scripts'), 
 function documented() {
     const text = fs.readFileSync(path.join(ROOT, 'docs/EVENTS.md'), 'utf8');
     const rows = [...text.matchAll(/^\| `(\w+)` \| ([^|]*) \|/gm)];
-    const types = {int: 'number', float: 'number', string: 'string', bool: 'boolean', object: 'object'};
+    const types = {int: 'number', float: 'number', string: 'string', bool: 'boolean', object: 'object', list: 'list'};
     return {
         fields: new Map(rows.filter(r => r[2] in types).map(r => [r[1], types[r[2]]])),
         kinds: new Set(rows.filter(r => !(r[2] in types)).map(r => r[1])),
@@ -63,7 +63,7 @@ function checkLine(line, {fields, kinds}, agent) {
     assert.ok(!line.includes('PRIVATE'), `text the user must not find in a report: ${line}`);
     const event = JSON.parse(line);
     for (const [name, value] of Object.entries(event))
-        assert.equal(typeof value, fields.get(name), `${name} is not as docs/EVENTS.md describes it: ${line}`);
+        assert.equal(Array.isArray(value) ? 'list' : typeof value, fields.get(name), `${name} is not as docs/EVENTS.md describes it: ${line}`);
     assert.ok(kinds.has(event.kind), `${event.kind} is not in docs/EVENTS.md`);
     assert.deepEqual([event.v, event.provider], [1, agent]);
     assert.ok((event.detail ?? '').length <= 160, `too long: ${line}`);
