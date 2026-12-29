@@ -20,7 +20,7 @@ import {focusTerminal, openTerminal, focusInfo} from './lib/windows.js';
 import {isWatching} from './lib/core/presence.js';
 import {attachment} from './lib/core/attachment.js';
 import {remedy} from './lib/core/selfcheck.js';
-import {nextReminder, REMIND_SECONDS} from './lib/core/attention.js';
+import {nextReminder, nextSignEnd, REMIND_SECONDS, SIGN_ARRIVED_SECONDS, SIGN_WATCHED_SECONDS} from './lib/core/attention.js';
 import {DesktopState} from './lib/desktopstate.js';
 import {release} from './lib/core/roaming.js';
 import {UnreadableQuestions} from './lib/core/unreadable.js';
@@ -66,7 +66,7 @@ export default class AiActivityMonitorExtension extends Extension {
         this._clientPids = new Map(); // session key -> attached client pid
         this._maybeClients = new Map(); // session key -> client that could be showing it
         this._detachedSince = new Map();
-        this._renderId = this._remindId = 0;
+        this._renderId = this._attentionId = 0;
         this._remindSeconds = REMIND_SECONDS;
         this._detachSeconds = DETACH_GRACE_SECONDS;
 
@@ -163,12 +163,12 @@ export default class AiActivityMonitorExtension extends Extension {
     }
 
     disable() {
-        for (const id of [this._livenessId, this._barId, this._decayId, this._renderId, this._remindId, ...this._pruneTimers.values()]) {
+        for (const id of [this._livenessId, this._barId, this._decayId, this._renderId, this._attentionId, ...this._pruneTimers.values()]) {
             if (id)
                 GLib.source_remove(id);
         }
         this._pruneTimers.clear();
-        this._livenessId = this._barId = this._decayId = this._renderId = this._remindId = 0;
+        this._livenessId = this._barId = this._decayId = this._renderId = this._attentionId = 0;
         this._settings.disconnect(this._settingsId);
         St.Settings.get().disconnect(this._animId);
         global.display.disconnect(this._focusId);
@@ -246,6 +246,7 @@ export default class AiActivityMonitorExtension extends Extension {
                 previewRect: rect(this._preview.actor),
                 barFailures,
                 stepping: isStepping(),
+                attentionTimer: this._attentionId !== 0,
                 monitors: Main.layoutManager.monitors.map(m => ({x: m.x, y: m.y, w: m.width, h: m.height})),
                 input: {modalCount: Main.modalCount, grabActor: String(global.stage.get_grab_actor?.() ?? null),
                     dateMenuOpen: Main.panel.statusArea.dateMenu?.menu?.isOpen ?? null},
@@ -350,8 +351,9 @@ export default class AiActivityMonitorExtension extends Extension {
                 this._notifier.refresh(session);
             if (!silent && enteredAttention(prev, session) && this._watching(session)) {
                 // The user is looking at this session's tab: no bounce, no
-                // bubble, no notification. It counts as seen.
-                this._store.acknowledge(session.key);
+                // bubble, no notification. It counts as seen. Only the sign shows:
+                // an editor in front does not prove that the session is.
+                this._store.acknowledge(session.key, {now, signSeconds: SIGN_WATCHED_SECONDS});
                 if (notify)
                     this._store.lastNotified.delete(session.key);
             } else if (notify) {
@@ -453,7 +455,8 @@ export default class AiActivityMonitorExtension extends Extension {
     }
 
     // The user arrived at a session that was asking for attention: it is
-    // seen, so stop the motion and take back its notification.
+    // seen, so stop the motion and take back its notification. The sign of a
+    // result stays a moment longer, so that the user sees what it was.
     _onFocusChanged() {
         if (!this._store)
             return;
@@ -462,7 +465,7 @@ export default class AiActivityMonitorExtension extends Extension {
             // Cheap filter first: busy agents retitle their tab many times a second.
             if (s.acknowledged || s.hidden || !ATTENTION_STATES.has(s.state) || !this._watching(s))
                 continue;
-            this._store.acknowledge(s.key);
+            this._store.acknowledge(s.key, {signSeconds: SIGN_ARRIVED_SECONDS});
             this._notifier.withdraw(s.key, [NotifyKind.APPROVAL, NotifyKind.INPUT, NotifyKind.COMPLETED, NotifyKind.ERROR]);
             changed = true;
         }
@@ -607,20 +610,25 @@ export default class AiActivityMonitorExtension extends Extension {
             else
                 this._preview.close();
         }
-        this._armReminder();
+        this._armAttention();
     }
 
-    // One timer, set only while a question waits.
-    _armReminder() {
-        if (this._remindId)
-            GLib.source_remove(this._remindId);
-        this._remindId = 0;
-        const wait = nextReminder(this._store.liveSessions(), Date.now() / 1000, this._remindSeconds);
-        if (wait === null)
+    // One timer, for the next reminder or the next sign that ends. None while
+    // neither is due.
+    _armAttention() {
+        if (this._attentionId)
+            GLib.source_remove(this._attentionId);
+        this._attentionId = 0;
+        const now = Date.now() / 1000;
+        const live = this._store.liveSessions();
+        const waits = [nextReminder(live, now, this._remindSeconds), nextSignEnd(live, now)].filter(w => w !== null);
+        if (waits.length === 0)
             return;
-        this._remindId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, Math.ceil(wait * 1000) + 50, () => {
-            this._remindId = 0;
-            this._store.remind(Date.now() / 1000, this._remindSeconds);
+        this._attentionId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, Math.ceil(Math.min(...waits) * 1000) + 50, () => {
+            this._attentionId = 0;
+            const at = Date.now() / 1000;
+            this._store.remind(at, this._remindSeconds);
+            this._store.endSigns(at);
             this._render();
             return GLib.SOURCE_REMOVE;
         });
@@ -668,7 +676,8 @@ export default class AiActivityMonitorExtension extends Extension {
     }
 
     _dismiss() {
-        // Dismiss marks the result as seen: the icon stays, the bounce stops.
+        // Dismiss marks it as seen: the icon stays, the bounce stops. The sign of a
+        // result goes at once, the one of an open question stays.
         const key = this._preview.selectedKey;
         if (key && this._store.acknowledge(key))
             this._notifier.withdraw(key, [NotifyKind.COMPLETED, NotifyKind.ERROR]);

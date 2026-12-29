@@ -197,6 +197,7 @@ function setState(s, state, ts) {
         s.since = ts;
         // A new state is news again: it may bounce until seen.
         s.acknowledged = false;
+        s.signUntil = 0;
         s.remindedAt = 0;
     }
 }
