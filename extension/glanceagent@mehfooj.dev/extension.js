@@ -676,10 +676,10 @@ export default class AiActivityMonitorExtension extends Extension {
     }
 
     _dismiss() {
-        // Dismiss marks it as seen: the icon stays, the bounce stops. The sign of a
-        // result goes at once, the one of an open question stays.
+        // Dismiss marks it as seen: the icon stays, the bounce stops, and
+        // the sign goes at once.
         const key = this._preview.selectedKey;
-        if (key && this._store.acknowledge(key))
+        if (key && this._store.dismiss(key))
             this._notifier.withdraw(key, [NotifyKind.COMPLETED, NotifyKind.ERROR]);
         this._preview.close();
         this._scheduleRender();

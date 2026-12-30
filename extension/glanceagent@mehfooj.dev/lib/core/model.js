@@ -198,6 +198,7 @@ function setState(s, state, ts) {
         // A new state is news again: it may bounce until seen.
         s.acknowledged = false;
         s.signUntil = 0;
+        s.dismissed = false;
         s.remindedAt = 0;
     }
 }
@@ -410,6 +411,7 @@ export function reduceSession(prev, event) {
         // A further question is news, even if the user has seen the first one.
         if (!s.pending[pendingKey(event)]) {
             s.acknowledged = false;
+            s.dismissed = false;
             s.since = event.ts;
         }
         s.pending[pendingKey(event)] = {kind: s.waitingKind, detail: s.detail};

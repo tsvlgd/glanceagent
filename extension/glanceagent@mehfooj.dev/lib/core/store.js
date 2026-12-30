@@ -106,10 +106,9 @@ export class SessionStore {
         });
     }
 
-    // The user saw or dismissed it. The session keeps its state (so its icon
-    // stays visible) but stops bouncing for attention. The sign of a result or an
-    // error stays for signSeconds more: Dismiss ends it at once, and seeing it
-    // again never makes it longer.
+    // The user saw it. The session keeps its state (so its icon stays visible) but
+    // stops bouncing for attention. The sign of a result or an error stays for
+    // signSeconds more, and seeing it again never makes it longer.
     acknowledge(key, {now = Date.now() / 1000, signSeconds = 0} = {}) {
         const s = this.sessions.get(key);
         const timed = s?.state === State.COMPLETED || s?.state === State.ERROR;
@@ -117,6 +116,17 @@ export class SessionStore {
         if (!s || (s.acknowledged && (s.signUntil ?? 0) <= signUntil))
             return false;
         this.sessions.set(key, {...s, acknowledged: true, signUntil});
+        return true;
+    }
+
+    // The user pressed Dismiss: seen, and its sign goes at once, also the one of an
+    // open question. A new question, or the next state, shows its sign again.
+    dismiss(key) {
+        const seen = this.acknowledge(key);
+        const s = this.sessions.get(key);
+        if (s?.state !== State.WAITING || s.dismissed)
+            return seen;
+        this.sessions.set(key, {...s, dismissed: true});
         return true;
     }
 
