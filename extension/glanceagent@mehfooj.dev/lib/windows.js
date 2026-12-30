@@ -8,7 +8,7 @@ import Shell from 'gi://Shell';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {ancestors} from './procs.js';
-import {providerInfo} from './providers.js';
+import {tabScore} from './providers.js';
 
 const TERMINAL_CLASS = /terminal|kitty|alacritty|wezterm|foot|tilix|konsole|xterm|ghostty|ptyxis|kgx|console/i;
 
@@ -18,7 +18,8 @@ function normalWindows() {
         .filter(w => w && w.get_window_type() === Meta.WindowType.NORMAL && !w.is_skip_taskbar());
 }
 
-export function terminalCandidates(session) {
+// live: the live sessions of every agent, to tell apart those with alike titles.
+export function terminalCandidates(session, live) {
     const wins = normalWindows();
     let candidates = [];
     if (session.pid) {
@@ -30,7 +31,7 @@ export function terminalCandidates(session) {
     const project = session.cwd ? GLib.path_get_basename(session.cwd) : '';
     const score = w => {
         const title = w.get_title() ?? '';
-        let s = titleScore(session, title) * 10;
+        let s = tabScore(session, title, live) * 10;
         if (project && title.toLowerCase().includes(project.toLowerCase()))
             s += 2;
         return s;
@@ -65,20 +66,10 @@ export function focusInfo(pid, peerPids = []) {
     };
 }
 
-export function findTerminalWindow(session) {
-    return terminalCandidates(session)[0] ?? null;
-}
-
 const DEBUG = Boolean(GLib.getenv('AIMON_DEBUG'));
 function debug(msg) {
     if (DEBUG)
         console.log(`[glanceagent] ${msg}`);
-}
-
-// Score how well the window title (the active tab's title) matches the
-// session. Provider rules live in providers.js; 0 means "not this session".
-function titleScore(session, title) {
-    return providerInfo(session.provider).tabTitleScore?.(session, title ?? '') ?? 0;
 }
 
 function waitForTitleChange(win, timeoutMs) {
@@ -119,11 +110,11 @@ function actionsCall(bus, path, method, params) {
 // but the window title always shows the active tab's title, so walk the
 // tabs once. Returns true when the session's tab was found (and left
 // active); otherwise the window's original tab is restored.
-async function selectTerminalTab(win, session) {
+async function selectTerminalTab(win, session, live) {
     const bus = win.get_gtk_unique_bus_name?.();
     const path = win.get_gtk_window_object_path?.();
-    debug(`tab select: bus=${bus} path=${path} title=${win.get_title()} score=${titleScore(session, win.get_title())}`);
-    if (titleScore(session, win.get_title()) >= 2)
+    debug(`tab select: bus=${bus} path=${path} title=${win.get_title()} score=${tabScore(session, win.get_title(), live)}`);
+    if (tabScore(session, win.get_title(), live) >= 2)
         return true;
     if (!bus || !path)
         return false;
@@ -140,14 +131,14 @@ async function selectTerminalTab(win, session) {
             break;
         const changed = await waitForTitleChange(win, 350);
         const title = win.get_title();
-        debug(`tab ${i}: changed=${changed} title=${title} score=${titleScore(session, title)}`);
+        debug(`tab ${i}: changed=${changed} title=${title} score=${tabScore(session, title, live)}`);
         if (!changed && title === before) {
             if (++unchanged >= 2)
                 break; // past the last tab
             continue;
         }
         unchanged = 0;
-        if (titleScore(session, title) >= 2)
+        if (tabScore(session, title, live) >= 2)
             return true;
     }
     await setTab(startIndex);
@@ -156,14 +147,14 @@ async function selectTerminalTab(win, session) {
 
 // Raise the session's terminal and switch to its tab when it can be found.
 // Windows whose current title already looks like the session come first.
-export function focusTerminal(session) {
-    const wins = terminalCandidates(session);
+export function focusTerminal(session, live) {
+    const wins = terminalCandidates(session, live);
     if (wins.length === 0)
         return false;
     Main.activateWindow(wins[0]);
     (async () => {
         for (const w of wins.slice(0, 6)) {
-            if (await selectTerminalTab(w, session)) {
+            if (await selectTerminalTab(w, session, live)) {
                 if (global.display.focus_window !== w)
                     Main.activateWindow(w);
                 return;

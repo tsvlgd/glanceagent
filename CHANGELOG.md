@@ -13,6 +13,8 @@
   Disturb is on. You can switch that off in the settings.
 * The card says what is waiting for you, not just that something is. It opens on
   the session the sign on the icon is about.
+* When you are in the OpenCode tab, you get no notification from it, also when
+  OpenCode cuts a long title there. Focus terminal finds such a tab too.
 * Cards and icons stay together on one monitor when you have several.
 * The top bar no longer goes blank after the desktop stalls for a moment. If an
   icon is ever drawn wrongly, GlanceAgent repairs the bar by itself.
