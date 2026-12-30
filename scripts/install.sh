@@ -270,7 +270,7 @@ if [ -n "$DO_EXT" ]; then
   if [ -z "$DRY" ]; then
     # gsettings reports success even when it could not save, so read it back.
     if [[ "$(gsettings get org.gnome.shell enabled-extensions)" == *"'$UUID'"* ]]; then echo "Installed and switched on."
-    else echo "Installed, but it could not be switched on from here. Log in to GNOME and turn on GlanceAgent in Extension Manager."; fi
+    else echo "Installed, but it could not be switched on from here. Log in to GNOME, then run: gnome-extensions enable $UUID"; fi
   fi
 fi
 
