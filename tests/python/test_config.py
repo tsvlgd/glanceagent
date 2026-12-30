@@ -76,7 +76,8 @@ class ConfigTests(unittest.TestCase):
         self.ok("set", "spacing", "41")
 
     def test_set_get_and_reset(self):
-        for name, key, typed, shown in (("size", "logo-size", "28", "28"), ("float", "desktop-play", "off", "off"),
+        for name, key, typed, shown in (("size", "logo-size", "28", "28"), ("top-bar", "panel-indicators", "off", "off"),
+                                        ("desktop-icons", "desktop-tiles", "off", "off"), ("float", "desktop-play", "off", "off"),
                                         ("fullscreen", "approvals-get-through", "No", "off"), ("notify-done", "notify-completed", "false", "off"),
                                         ("show-on", "show-on", "always", "always"), ("edge", "edge", "right", "right"),
                                         ("terminal-command", "terminal-command", r"""x 'a b' "c" \d %d""", r"""x 'a b' "c" \d %d"""),
