@@ -1,44 +1,56 @@
 # Install GlanceAgent
 
 GlanceAgent shows what your Claude Code and OpenCode sessions are doing, as
-small icons in the GNOME top bar: working, waiting for you, or done.
+small icons in the GNOME top bar: working, waiting for you, or done. This is an
+early beta.
 
 ## You need
 
 * GNOME 46 to 51 on Wayland. Check with `gnome-shell --version`. GNOME 47 is not
   tested.
-* Claude Code, or OpenCode 2 or newer.
+* Claude Code, or OpenCode 2 or newer. Codex is planned and does not work yet.
 * Python 3.9 or newer (already there on most distros; on Arch:
   `sudo pacman -S python`).
 
 ## Install
 
-1. Get it and open a terminal in its folder:
+1. Paste this into a terminal:
 
    ```bash
-   git clone https://github.com/tsvlgd/glanceagent.git
-   cd glanceagent
+   curl -fsSL https://tsvlgd.github.io/glanceagent/get.sh | bash
    ```
 
-2. See what it would change, then install:
+   It downloads the newest release, checks the download and installs it. To see
+   what it would change first, run:
 
    ```bash
-   ./glanceagent install --dry-run
-   ./glanceagent install
+   curl -fsSL https://tsvlgd.github.io/glanceagent/get.sh | bash -s -- --dry-run
    ```
 
-3. Log out and back in.
-4. Send a message in Claude Code or OpenCode. Its icon appears in the top bar.
+2. Log out and back in.
+3. Send a message in Claude Code or OpenCode. Its icon appears in the top bar.
    Restart OpenCode and its background server once, so it loads the plugin
    (`opencode service restart`).
 
-It needs no root. You can delete the folder afterwards.
+It needs no root. To update, run the install command again, then repeat steps 2
+and 3.
+
+### With git
+
+```bash
+git clone https://github.com/tsvlgd/glanceagent.git
+cd glanceagent
+./glanceagent install --dry-run
+./glanceagent install
+```
+
+The first install line only shows what would change. Then go on with step 2
+above. You can delete the folder afterwards.
 
 ## Upgrade from ai-activity-monitor
 
-GlanceAgent used that name on disk before. `./glanceagent install` moves such an
-install over: the hook entries in every Claude Code settings file it had
-changed, the OpenCode plugin, the tools and the reports. Your own hooks and files
+GlanceAgent used that name on disk before. Installing moves such an install
+over: the hook entries in every Claude Code settings file it had changed, the OpenCode plugin, the tools and the reports. Your own hooks and files
 stay as they are.
 
 Agents that are open during the upgrade keep working, and you keep seeing them.

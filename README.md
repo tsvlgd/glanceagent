@@ -23,20 +23,28 @@ the sign. The check and the red triangle then go after about 10 seconds.
 
 ## Install
 
-You need GNOME 46 to 51 on Wayland, Python 3.9 or newer, and Claude Code or
-OpenCode 2.
+This is an early beta. You need GNOME 46 to 51 on Wayland, Python 3.9 or newer,
+and Claude Code or OpenCode 2.
+
+```bash
+curl -fsSL https://tsvlgd.github.io/glanceagent/get.sh | bash
+```
+
+Log out and back in, then send your agent a message. Its icon appears in the top
+bar. If OpenCode was already running, restart it and its background server once
+(`opencode service restart`).
+
+No root needed. To see every change without making it, end the command with
+`| bash -s -- --dry-run`. To update, run the install command again. Turn
+GlanceAgent on and off in Extension Manager like any other extension.
+
+Or install it with git:
 
 ```bash
 git clone https://github.com/tsvlgd/glanceagent.git
 cd glanceagent
 ./glanceagent install
 ```
-
-Log out and back in, then send your agent a message. Its icon appears in the top
-bar. If OpenCode was already running, restart it once.
-
-No root needed. Add `--dry-run` to see every change first. Turn it on and off in
-Extension Manager like any other extension.
 
 ## Something not working?
 
@@ -56,9 +64,10 @@ and paste the output.
 
 ## Good to know
 
-* It is in active development. It is used every day on Ubuntu 24.04 with GNOME 46.
-  Automatic checks also pass on Ubuntu 26.04, Debian 13, Fedora 43 and 45, and
-  Arch. GNOME 47 is not tested.
+* It is an early beta, so you may find rough edges. It is used every day on
+  Ubuntu 24.04 with GNOME 46. Automatic checks also pass on Ubuntu 26.04, Debian
+  13, Fedora 43 and 45, and Arch. GNOME 47 is not tested.
+* It works with Claude Code and OpenCode. Codex is planned and does not work yet.
 * Everything stays on your computer. Nothing is sent anywhere.
 * Approvals and questions also show over fullscreen windows and while Do Not
   Disturb is on. You can switch that off in the settings.
