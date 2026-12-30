@@ -3,7 +3,13 @@
    pinned to, running off the others. Sizes follow the extension: 34px top
    bar, 18px panel glyphs with a 4px dot, 44px tiles, 20px card radius. */
 
-@keyframes fx-work { from { transform: translateY(0); } to { transform: translateY(calc(-1 * var(--amp, 3px))); } }
+/* Small steps, as in demo.css. */
+@keyframes fx-work {
+  0%, 100% { transform: translateY(0); }
+  16.67%, 83.33% { transform: translateY(calc(var(--amp, 3px) / -3)); }
+  33.33%, 66.67% { transform: translateY(calc(var(--amp, 3px) / -1.5)); }
+  50% { transform: translateY(calc(-1 * var(--amp, 3px))); }
+}
 @keyframes fx-hop {
   0% { transform: translateY(0); animation-timing-function: ease-out; }
   22.6% { transform: translateY(calc(-1 * var(--amp, 3px) - 2px)); animation-timing-function: ease-in; }
@@ -71,7 +77,7 @@
   .fx-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--st); transition: background-color 200ms ease; }
 
   .fx-m { display: inline-grid; place-items: center; }
-  .fx-m-work { animation: fx-work 380ms ease-in-out infinite alternate; }
+  .fx-m-work { animation: fx-work 960ms step-end infinite; }
   .fx-m-hop { animation: fx-hop 750ms linear 4; }
   .is-waiting .fx-m-hop { animation-iteration-count: infinite; }
 
