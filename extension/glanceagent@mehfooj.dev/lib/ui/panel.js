@@ -37,7 +37,7 @@ class PanelIcon {
         this.button.menu = null;
         this.button.add_style_class_name('aimon-panel-button');
         this.button.can_focus = false;
-        this.dot = new St.Widget({style_class: 'aimon-dot aimon-panel-dot', opacity: 0});
+        this.dot = new St.Widget({style_class: 'aimon-dot aimon-panel-dot'});
         // Sessions of this agent, beside the icon as on the desktop icon; only from two on.
         this.count = new St.Label({style_class: 'aimon-panel-count', text: '', visible: false});
         const logo = name => (name ? extensionDir.get_child('icons').get_child(name) : null);
