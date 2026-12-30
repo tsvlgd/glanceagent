@@ -105,6 +105,18 @@ def registered(settings):
     return found
 
 
+def preview(settings, done):
+    """Print our entries only: the user's own are not touched, so they are not shown."""
+    ours = {}
+    for event, groups in (settings.get("hooks") or {}).items():
+        mine = [{**g, "hooks": [h for h in g.get("hooks", []) if is_ours(h)]} for g in groups]
+        mine = [g for g in mine if g["hooks"]]
+        if mine:
+            ours[event] = mine
+    print(f"Only these entries are {done}. Everything else in the file stays as it is.")
+    print(json.dumps(ours, indent=2, ensure_ascii=False))
+
+
 def outdated(path):
     """Does this file still register the hook under its earlier name?
 
@@ -230,7 +242,6 @@ def main(argv):
         return 2
     action, path = argv[1], argv[2]
     dry = "--dry-run" in argv
-    note = " (dry run)" if dry else ""
     try:
         settings = load(path)
         reason = problem(settings)
@@ -249,19 +260,25 @@ def main(argv):
         print(f"{sum(map(len, registered(settings).values()))} GlanceAgent hook entries in {path}")
         return 0
     before = json.dumps(settings)
+    if dry:
+        if action == "install":
+            settings = add(settings, argv[3])
+        if json.dumps(settings) == before if action == "install" else not registered(settings):
+            print(f"Nothing would change in {path}.")
+        else:
+            preview(settings, "added" if action == "install" else "removed")
+        return 0
     try:
         if action == "install":
             settings = add(settings, argv[3])
-            if dry:
-                print(json.dumps(settings["hooks"], indent=2, ensure_ascii=False))
-            elif json.dumps(settings) != before:
+            if json.dumps(settings) != before:
                 write(path, settings)
-            print(f"installed {len(registered(settings))} hook events into {path}{note}")
+            print(f"installed {len(registered(settings))} hook events into {path}")
         else:
             settings, removed = strip(settings)
-            if removed and not dry:
+            if removed:
                 write(path, settings)
-            print(f"removed {removed} hook entries from {path}{note}")
+            print(f"removed {removed} hook entries from {path}")
     except OSError as exc:
         print(f"Claude Code's settings file could not be written: {path} ({exc.strerror or exc}).", file=sys.stderr)
         return 1

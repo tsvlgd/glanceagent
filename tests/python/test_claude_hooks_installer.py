@@ -89,6 +89,31 @@ class InstallerTests(unittest.TestCase):
         oldest = [json.load(open(os.path.join(self.dir.name, f))) for f in backups]
         self.assertIn(USER, oldest, f"original content must survive in a backup ({first})")
 
+    def test_dry_run_shows_only_our_entries(self):
+        def dry(*args):
+            r = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "claude_hooks.py"), *args, "--dry-run"], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            for theirs in ("notify-send", "guard.sh", "opus"):
+                self.assertNotIn(theirs, r.stdout)
+            return r.stdout
+        install = ("install", self.path, "/x/glanceagent_hook.py")
+        out = dry(*install)
+        self.assertIn("Only these entries are added. Everything else in the file stays as it is.", out)
+        self.assertLessEqual(set(ch.EVENTS), set(json.loads(out[out.index("{"):])))  # more with a newer Claude Code
+        self.assertIn("Nothing would change", dry("uninstall", self.path))
+        with open(self.path, "w") as fh:
+            json.dump(ch.add(json.loads(json.dumps(USER)), "/x/glanceagent_hook.py"), fh)
+        out = dry("uninstall", self.path)
+        self.assertIn("Only these entries are removed.", out)
+        self.assertEqual(set(json.loads(out[out.index("{"):])), set(ch.EVENTS))
+
+    def test_dry_run_says_when_nothing_would_change(self):
+        with open(self.path, "w") as fh:
+            json.dump(ch.add({}, "/x/glanceagent_hook.py"), fh)
+        with unittest.mock.patch("builtins.print") as said:
+            self.assertEqual(ch.main(["", "install", self.path, "/x/glanceagent_hook.py", "--dry-run"]), 0)
+        said.assert_called_once_with(f"Nothing would change in {self.path}.")
+
     def test_dry_run_writes_nothing(self):
         before = open(self.path).read()
         self.run_cli("install", self.path, "/x/glanceagent_hook.py", "--dry-run")
