@@ -68,7 +68,7 @@ const faq = [
     {q: 'Is it free?', a: 'Yes. It is free and open source, and you do not need an account.'},
     {q: 'Does it send my data anywhere?', a: 'No. Everything stays on your computer, and nothing runs as root.'},
     {q: 'Will it slow my desktop down?', a: 'The icons are light. The ones on the desktop use some processor time while they roam, and you can switch roaming off.'},
-    {q: 'What does the installer change?', a: `It adds the extension and connects the agents it finds. Your Claude Code settings are backed up first. To see every change without making it, run \`${oneLine} -s -- --dry-run\``},
+    {q: 'What does the installer change?', a: `It adds the extension and connects the agents it finds. In your Claude Code settings it adds only its own hook entries, after a backup, and uninstalling removes only those. To see every change without making it, run \`${oneLine} -s -- --dry-run\``},
   ]},
   {title: 'Using it', items: [
     {q: 'How do I install it?', a: `Paste this into a terminal: \`${oneLine}\` Then log out and back in, and send your agent a message.`},
@@ -327,7 +327,9 @@ const faq = [
   .btn-glass { background: var(--glass-strong); border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow); }
   .btn-glass:hover { background: var(--glass-strong); filter: brightness(1.03); }
 
-  .hero-install { min-width: 0; }
+  .hero-install { min-width: 0; container-type: inline-size; }
+  /* The command stays on one line: its type gives way a little before it wraps. */
+  .hero-install :global(.command pre) { font-size: clamp(0.625rem, calc((100cqi - 104px) / 37.6), 0.75rem); }
   .hero-install p { margin-top: 8px; font-size: 0.875rem; line-height: 1.4; color: var(--muted); }
 
   /* The line between the words and the demo: what it works with on the left,
@@ -361,7 +363,7 @@ const faq = [
   }
   /* The claim on the left, what it is and what to do on the right. */
   @container hero (min-width: 53rem) {
-    .hero-grid { grid-template-columns: max-content minmax(0, 1fr); gap: 24px clamp(40px, 5.5cqi, 80px); align-items: center; }
+    .hero-grid { grid-template-columns: max-content minmax(0, 1fr); gap: 24px clamp(32px, 4cqi, 60px); align-items: center; }
     h1 { max-width: 8.8em; font-size: clamp(3rem, 5.9cqi, 5rem); text-wrap: balance; }
     .hero-aside { gap: clamp(18px, 1.8cqi, 26px); }
     .lede { font-size: clamp(1.0625rem, 0.45rem + 1.05cqi, 1.3125rem); max-width: 30em; text-wrap: balance; }
