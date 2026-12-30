@@ -251,7 +251,7 @@ export default class AiActivityMonitorExtension extends Extension {
                 stepping: isStepping(),
                 attentionTimer: this._attentionId !== 0,
                 monitors: Main.layoutManager.monitors.map(m => ({x: m.x, y: m.y, w: m.width, h: m.height})),
-                input: {modalCount: Main.modalCount, grabActor: String(global.stage.get_grab_actor?.() ?? null),
+                input: {modalCount: Main.modalCount, overview: Main.overview.visible, grabActor: String(global.stage.get_grab_actor?.() ?? null),
                     dateMenuOpen: Main.panel.statusArea.dateMenu?.menu?.isOpen ?? null},
                 panel: this._panel.icons.map(i => ({provider: i.provider, motion: i.motion, hops: i.hops, moving: i.moving, offset: i.offset, rect: rect(i.button),
                     mark: i.marked.mark, shown: i.marked.shown, parts: Object.fromEntries(Object.entries(i.marked.parts).filter(([, a]) => a.visible && a.opacity).map(([n, a]) => [n, rect(a)])), logo: i.marked.logo, name: i.button.accessible_name,
