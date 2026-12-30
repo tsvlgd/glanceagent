@@ -1,6 +1,6 @@
 # Changes
 
-## Next
+## 0.2.1 (30 December 2026)
 
 * `glanceagent config` shows and changes every setting from the terminal, at once
   and without logging out. Your coding agent can use it too. `glanceagent settings`
