@@ -2,22 +2,27 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 
-import {HOP, STEP, balance, between, capsulePlaces, plainPlaces, signX, sizesFor} from '../../extension/glanceagent@mehfooj.dev/lib/core/barsize.js';
+import {balance, between, capsulePlaces, plainPlaces, signX, sizesFor} from '../../extension/glanceagent@mehfooj.dev/lib/core/barsize.js';
 
 const HEIGHTS = Array.from({length: 45}, (_, i) => 20 + i);
 
 test('the logo follows the height of the bar', () => {
     const logo = h => sizesFor(h).logo;
-    assert.deepEqual([24, 28, 32, 36, 40].map(logo), [14, 18, 22, 26, 30]);
-    assert.equal(logo(64), 30, 'not larger in a very high bar');
+    assert.deepEqual([24, 28, 32, 36, 40].map(logo), [14, 18, 22, 26, 28]);
+    assert.equal(logo(64), 28, 'not larger in a very high bar');
     assert.equal(logo(35.2), 24, 'larger text gives a height with a fraction');
+});
+
+test('a bar of 40 has room for the full motion', () => {
+    const {step, hop} = sizesFor(40);
+    assert.deepEqual([step, hop], [3, 3]);
 });
 
 test('all stays inside the bar, also at the top of a step or a hop', () => {
     for (const h of HEIGHTS) {
         const s = sizesFor(h);
-        assert.ok(s.top - STEP >= 1, `${h}: step`);
-        assert.ok(s.capsuleTop - HOP >= 1, `${h}: hop`);
+        assert.ok(s.step >= 2 && s.top - s.step >= 1, `${h}: step`);
+        assert.ok(s.hop >= 2 && s.capsuleTop - s.hop >= 1, `${h}: hop`);
         assert.ok(s.dotTop > s.top + s.logo, `${h}: the dot is under the logo`);
         assert.ok(s.dotTop + s.dot <= h - 1, `${h}: dot`);
         assert.ok(s.capsuleTop + s.capsule <= h - 1, `${h}: capsule`);

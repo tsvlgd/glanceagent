@@ -11,7 +11,7 @@ import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 
 import {markFor, motionFor} from '../core/attention.js';
 import {isDarkBar} from '../core/bar.js';
-import {HOP, STEP, balance} from '../core/barsize.js';
+import {balance} from '../core/barsize.js';
 import {fitInside, monitorAt} from '../core/screens.js';
 import {isImpossible} from '../core/selfcheck.js';
 import {State} from '../core/model.js';
@@ -80,7 +80,7 @@ class PanelIcon {
         this._bubbleTimer = 0;
         this._tipShown = false;
 
-        this._motion = new Motion(this.icon, {work: STEP * themeContext().scale_factor, hop: HOP * themeContext().scale_factor});
+        this._motion = new Motion(this.icon, {work: 0, hop: 0});
         this._syncSize();
         this._state = null;
         this._attentionSince = 0;
@@ -175,8 +175,8 @@ class PanelIcon {
             return;
         this._barHeight = height;
         this._barScale = scale;
-        this.marked.setBar(height);
-        this._motion.resize({work: STEP * scale, hop: HOP * scale});
+        const {step, hop} = this.marked.setBar(height);
+        this._motion.resize({work: step * scale, hop: hop * scale});
     }
 
     // Held by the pointer: no hover label, and an endless hop waits.

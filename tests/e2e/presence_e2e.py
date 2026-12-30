@@ -468,7 +468,7 @@ def every_state():
         wait_state(S1, "working")
 
 focus("notes.txt")
-for colour, height, logo, scale in (("#f4f5f8", 40, 30, 1), ("#131313", 40, 30, 1), ("#131313", 32, 22, 1), ("#f4f5f8", 24, 14, 1), ("#131313", 32, 22, 2)):
+for colour, height, logo, scale in (("#f4f5f8", 40, 28, 1), ("#131313", 40, 28, 1), ("#131313", 32, 22, 1), ("#f4f5f8", 24, 14, 1), ("#131313", 32, 22, 2)):
     ctl("scale", str(scale)); ctl("bar", colour, str(height)); time.sleep(0.5)
     for count in (1, 2):
         if count == 2:
