@@ -201,6 +201,7 @@ set_title("org.test.Editor", "cart.ts - web-shop - Editor")
 focus("web-shop")
 ctl("tray-clear"); time.sleep(0.2); base = notes(state())
 emit(ED, "prompt", detail="x", pid=PID[ED], title=TITLE[ED]); wait_state(ED, "working")
+check("W a new icon shows its dot", shows(None, "Streaming"), panel(state()))
 for kind, mark, words in (("permission", "approval", "Needs your approval"), ("input_needed", "question", "Waiting for your input")):
     emit(ED, kind, detail="Approve: Bash", request=mark, title=TITLE[ED]); wait_state(ED, "waiting")
     check(f"W editor in front: {mark} shows its sign", shows(mark, words), panel(state()))

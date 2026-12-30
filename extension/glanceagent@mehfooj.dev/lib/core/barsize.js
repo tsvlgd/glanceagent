@@ -13,7 +13,7 @@ export function sizesFor(barHeight) {
     const logo = Math.max(SMALLEST, 2 * Math.round(bar * 0.45));
     const sign = signFor(logo);
     const out = outFor(logo);
-    const dot = Math.max(4, Math.round(bar / 8));
+    const dot = Math.max(4, Math.round(bar / 7));
     return {
         bar, logo, top: Math.max(0, Math.floor((bar - logo) / 2)),
         sign, signX: logo + out - sign, signY: 1,
