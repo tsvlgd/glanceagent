@@ -40,7 +40,7 @@ PATHS = [
     "glanceagent", "LICENSE", EXT,
     *ADAPTERS, "adapters/claude-code/moved_hook.py",
     "scripts/install.sh", "scripts/uninstall.sh", "scripts/claude_hooks.py", "scripts/doctor.py",
-    "scripts/session.py",
+    "scripts/config.py", "scripts/session.py",
 ]
 RENAMED = {"docs/INSTALL.md": "INSTALL.md"}
 LEFT_OUT = {f"{EXT}/lib/devcontrol.js"}  # test harness only

@@ -125,9 +125,9 @@ export class MarkedIcon {
         this._showLogo();
     }
 
-    // height: of the bar, in screen pixels.
-    setBar(height) {
-        const s = sizesFor(height / scale());
+    // height: of the bar, in screen pixels. size: of the logo in the settings.
+    setBar(height, size) {
+        const s = sizesFor(height / scale(), size);
         this._sizes = s;
         this.logoActor.icon_size = s.logo;
         this._sign.actor.icon_size = s.sign;

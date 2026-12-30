@@ -2,7 +2,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 
-import {balance, sizesFor, squareFor} from '../../extension/glanceagent@mehfooj.dev/lib/core/barsize.js';
+import {balance, desktopLogoFor, sizesFor, squareFor} from '../../extension/glanceagent@mehfooj.dev/lib/core/barsize.js';
 
 const HEIGHTS = Array.from({length: 45}, (_, i) => 20 + i);
 
@@ -35,6 +35,27 @@ test('the dot is clear of the logo, also while that turns', () => {
         const s = sizesFor(h), r = s.logo / 2;
         const away = Math.hypot(s.dotX + s.dot / 2 - r, s.dotY + s.dot / 2 - s.top - r) - s.dot / 2;
         assert.ok(away >= r - 0.5, `${h}: ${away} of ${r}`);
+    }
+});
+
+test('the user can choose the size: one number for the top bar and the desktop', () => {
+    const both = size => [sizesFor(40, size).logo, desktopLogoFor(40, size)];
+    assert.deepEqual([0, 16, 24, 36, 48, 64].map(both), [[36, 36], [16, 16], [24, 24], [36, 36], [36, 48], [36, 64]]);
+    assert.deepEqual(both(5), [16, 16], 'too small to read');
+    assert.deepEqual(sizesFor(40, 36), sizesFor(40), 'the size that fits looks the same when chosen');
+});
+
+test('at every size all is whole inside the bar, and sign and dot stay at the corners of the logo', () => {
+    for (const h of HEIGHTS) {
+        for (let size = 16; size <= 64; size++) {
+            const s = sizesFor(h, size), at = `${size} in ${h}`, r = s.logo / 2;
+            assert.equal(s.bar, h, at);
+            assert.ok(s.top >= 1 && s.top + s.logo <= h - 1, `${at}: logo`);
+            assert.ok(s.signY >= 1 && Math.abs(s.signY - s.top) <= 2 && s.signX + s.sign > s.logo, `${at}: sign`);
+            assert.ok(s.dotY + s.dot <= h - 1 && Math.abs(s.dotY + s.dot - s.top - s.logo) <= 2, `${at}: dot`);
+            const away = Math.hypot(s.dotX + s.dot / 2 - r, s.dotY + s.dot / 2 - s.top - r) - s.dot / 2;
+            assert.ok(away >= r - 1, `${at}: the dot is clear of the logo, ${away} of ${r}`);
+        }
     }
 });
 

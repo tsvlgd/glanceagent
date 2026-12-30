@@ -26,8 +26,10 @@ const ROLE_PREFIX = 'ai-activity-monitor-';
 const themeContext = () => St.ThemeContext.get_for_stage(global.stage);
 
 class PanelIcon {
-    constructor(provider, extensionDir, handlers) {
+    // size: of the logo in the settings; 0 fits the bar.
+    constructor(provider, extensionDir, size, handlers) {
         this.provider = provider;
+        this._size = size;
         const info = providerInfo(provider);
         this.button = new PanelMenu.Button(0.5, `GlanceAgent ${info.name}`, true);
         // dontCreateMenu still leaves a hidden dummy menu registered with the panel's menu
@@ -156,6 +158,13 @@ class PanelIcon {
         }
     }
 
+    setSize(size) {
+        if (size === this._size)
+            return;
+        this._size = size;
+        this._soon();
+    }
+
     // Before the next frame, once: sizes must not change while the shell is
     // giving everything its place.
     _soon() {
@@ -171,11 +180,12 @@ class PanelIcon {
     _syncSize() {
         const {height} = Main.panel;
         const {scale_factor: scale} = themeContext();
-        if (!height || (height === this._barHeight && scale === this._barScale))
+        if (!height || (height === this._barHeight && scale === this._barScale && this._size === this._shownSize))
             return;
+        this._shownSize = this._size;
         this._barHeight = height;
         this._barScale = scale;
-        this.marked.setBar(height);
+        this.marked.setBar(height, this._size);
     }
 
     // Held by the pointer: no hover label, and an endless beat waits.
@@ -256,6 +266,7 @@ export class PanelIndicators {
         this._cb = {onClicked, onPlaced, onDragStart};
         this._icons = new Map();
         this._placement = {};
+        this._size = 0;
         this._press = null;
         this._handlers = {
             press: (i, e) => this._onPress(i, e),
@@ -265,6 +276,13 @@ export class PanelIndicators {
         };
         // Empty room beside the clock, in the bar only while it is needed.
         this._room = new Clutter.Actor({name: 'glanceagent-room'});
+    }
+
+    // size: of the logo in the settings; 0 fits the bar.
+    setSize(size) {
+        this._size = size;
+        for (const icon of this._icons.values())
+            icon.setSize(size);
     }
 
     // placement: {provider: {box: 'left'|'center'|'right', index}}
@@ -329,7 +347,7 @@ export class PanelIndicators {
         for (const [provider, agg] of groups) {
             let icon = this._icons.get(provider);
             if (!icon) {
-                icon = new PanelIcon(provider, this._dir, this._handlers);
+                icon = new PanelIcon(provider, this._dir, this._size, this._handlers);
                 Main.panel.addToStatusArea(icon.role, icon.button, 1, 'left');
                 this._icons.set(provider, icon);
                 this._place(icon);

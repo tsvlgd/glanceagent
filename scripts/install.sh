@@ -227,7 +227,7 @@ install_app() {
   mkdir -p "$DATA_DIR" "$BIN_DIR"
   STAGE="$DATA_DIR/.app.new"; rm -rf "$STAGE"; mkdir -p "$STAGE/scripts"
   cp "$ROOT/glanceagent" "$ROOT/LICENSE" "$STAGE/"
-  for f in install.sh uninstall.sh claude_hooks.py doctor.py session.py; do cp "$ROOT/scripts/$f" "$STAGE/scripts/"; done
+  for f in install.sh uninstall.sh claude_hooks.py config.py doctor.py session.py; do cp "$ROOT/scripts/$f" "$STAGE/scripts/"; done
   cp -r "$ROOT/adapters" "$ROOT/extension" "$STAGE/"
   rm -f "$STAGE/extension/$UUID/lib/devcontrol.js"  # test harness only
   put_in_place "$APP_DIR"

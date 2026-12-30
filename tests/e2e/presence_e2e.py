@@ -501,9 +501,28 @@ for colour, height, logo, sign, scale in (("#f4f5f8", 40, 36, 22, 1), ("#131313"
     # The desktop icon follows: the same logo.
     check(f"U bar {height} at {scale}x: the logo on the desktop has the same size", wait_for(lambda st: tile(st)["parts"]["logo"]["w"] == logo * scale, 4), tile(state())["parts"])
 ctl("scale", "1"); ctl("bar", "#f4f5f8", "40"); time.sleep(0.5)
+# The size in the settings, changed with the command, while the shell runs. The
+# command uses the settings of the test shell because that shell starts it.
+SCHEMAS = os.path.join(ROOT, "extension", "glanceagent@mehfooj.dev", "schemas")
+def config(*args):
+    own = [f"AIMON_SCHEMA_DIR={SCHEMAS}"] if os.path.exists(os.path.join(SCHEMAS, "gschemas.compiled")) else []
+    ctl("spawn", "env", *own, "python3", "-B", os.path.join(ROOT, "scripts", "config.py"), "config", *args)
+def logos(st):
+    return panel(st)["parts"]["logo"]["w"], tile(st)["parts"]["logo"]["w"]
+for size, want in (("24", (24, 24)), ("48", (36, 48))):
+    config("set", "size", size)
+    ok = wait_for(lambda st: logos(st) == want and st["barRect"]["h"] == 40, 8)
+    st = state()
+    check(f"U size {size} in the settings: top bar and desktop follow at once, the bar keeps its height", ok and not misplaced(st), [logos(st), st["barRect"], misplaced(st)])
+config("reset", "size")
+check("U size back to the default: fits the bar again", wait_for(lambda st: logos(st) == (36, 36), 8), logos(state()))
+# A size from before, for the desktop only, is taken over when the extension starts.
 ctl("set", "icon-size", "48")
-check("U the size in the settings: only on the desktop", wait_for(lambda st: tile(st)["parts"]["logo"]["w"] == 48 and panel(st)["parts"]["logo"]["w"] == 36, 4), [panel(state())["parts"], tile(state())["parts"]])
-ctl("set", "icon-size", "0")
+switch_extension(False); switch_extension(True)
+check("U a size chosen under its earlier name is kept", wait_for(lambda st: panel(st) and tile(st) and logos(st) == (36, 48), 15), state()["panel"])
+config("reset", "size")
+check("U that size is taken over once", wait_for(lambda st: logos(st) == (36, 36), 8), logos(state()))
+ctl("bar", "#f4f5f8", "40")
 ctl("set", "show-on", "'desktop'")
 ctl("set", "animate-working", "true")
 

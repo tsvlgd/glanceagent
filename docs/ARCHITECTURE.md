@@ -157,8 +157,11 @@ bar. A sign reaches into the space beside the icon and moves nothing. When an ic
 with a number of sessions stands beside the clock, as much empty room is added on
 the other side of the clock, so the clock keeps its place.
 
-A desktop icon has the logo in the same size, unless `icon-size` says otherwise, on a
-square of light glass. The colour of the wallpaper is not known, and the icon can move,
+The user can choose the size of the logo (`logo-size`), one number for both places. The
+top bar uses it up to those nine tenths, so the bar never gets higher.
+
+A desktop icon has the logo in the same size, or in the chosen one, on a square of light
+glass. The colour of the wallpaper is not known, and the icon can move,
 so the glass keeps every logo readable and the sign has a white ring.
 
 The sign on the icon does not go with the motion, because a window in front does
