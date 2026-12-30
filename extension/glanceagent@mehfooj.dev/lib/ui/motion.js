@@ -63,8 +63,15 @@ function startStepping(motion) {
         step = 0;
         stepTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, STEP_MS, () => {
             step = (step + 1) % CYCLE;
-            for (const m of stepping)
-                m.stepTo(step);
+            for (const m of stepping) {
+                // One icon that cannot move must not stop the others.
+                try {
+                    m.stepTo(step);
+                } catch (e) {
+                    stepping.delete(m);
+                    logError(e, 'GlanceAgent: an icon stopped moving');
+                }
+            }
             return GLib.SOURCE_CONTINUE;
         });
     }
