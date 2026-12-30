@@ -17,7 +17,7 @@ import {EdgeIndicators} from './lib/ui/indicators.js';
 import {isStepping} from './lib/ui/motion.js';
 import {PreviewCard} from './lib/ui/preview.js';
 import {focusTerminal, openTerminal, focusInfo} from './lib/windows.js';
-import {isWatching} from './lib/core/presence.js';
+import {watchesSession} from './lib/core/presence.js';
 import {attachment} from './lib/core/attachment.js';
 import {remedy} from './lib/core/selfcheck.js';
 import {nextReminder, nextSignEnd, REMIND_SECONDS, SIGN_ARRIVED_SECONDS, SIGN_WATCHED_SECONDS} from './lib/core/attention.js';
@@ -431,8 +431,8 @@ export default class AiActivityMonitorExtension extends Extension {
     }
 
     _watching(s) {
-        const peers = this._store.liveSessions().filter(o => o.provider === s.provider).map(o => this._tabPid(o));
-        return isWatching(s, focusInfo(this._tabPid(s), peers), providerInfo(s.provider).tabText);
+        return watchesSession(s, this._store.liveSessions(),
+            {tabPid: o => this._tabPid(o), focusInfo, tabText: providerInfo(s.provider).tabText});
     }
 
     // Follow the focused window and its title: in a terminal, switching tabs
@@ -692,7 +692,7 @@ export default class AiActivityMonitorExtension extends Extension {
         this._preview.close();
         const pid = this._clientPids.get(key) ?? this._maybeClients.get(key) ?? s.pid;
         // No terminal for this session any more: open one in its project.
-        if (!focusTerminal({...s, pid}))
+        if (!focusTerminal({...s, pid}, this._store.liveSessions()))
             openTerminal(s, this._settings.get_string('terminal-command'));
     }
 

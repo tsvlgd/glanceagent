@@ -519,6 +519,31 @@ for p in (one, elsewhere):
 for s in (OA, OB, *(f"other{i}-{RUN}" for i in range(len(others)))):
     emit_oc(s, "session_end", WORK, reason="other")
 
+# T. OpenCode cuts a long title in its tab. The user sits in that tab: quiet.
+# When another session fits the same cut title, it is not sure: notify.
+LONG, ALIKE = "React Router TanStack Start Next.js comparison", "React Router TanStack Start Next.js criticism"
+CUT = f"OC | {LONG[:37]}…"
+OT, OU = f"ot-{RUN}", f"ou-{RUN}"
+
+# No client runs in this folder, so the agent's process counts: the terminal's child.
+def emit_cut(session, kind, **extra):
+    emit_oc(session, kind, os.path.join(WORK, "t"), pid=term_child, **extra)
+
+ctl("timing", "60", "600")
+set_title("org.test.Terminal", CUT)
+focus("React Router")
+ctl("tray-clear"); time.sleep(0.2); base = notes(state())
+emit_cut(OT, "prompt", ts=round(time.time() - 20, 3), title=LONG, detail="x"); wait_state(OT, "working")
+emit_cut(OT, "turn_complete", title=LONG)
+check("T the tab with the cut title is in front: finished", wait_state(OT, "completed"), opencode(state()))
+check("T the tab with the cut title is in front: no notification", notes(state()) == base, state()["notifications"])
+emit_cut(OU, "prompt", title=ALIKE, detail="x"); wait_state(OU, "working")
+emit_cut(OT, "permission", title=LONG, detail="Approve: shell date", request="r1"); wait_state(OT, "waiting")
+check("T two sessions fit the cut title: notifies", notes(state()) == base + 1, state()["notifications"])
+for s in (OT, OU):
+    emit_cut(s, "session_end", reason="other")
+focus("notes.txt")
+
 # Q. Reports in a format this version cannot read: said until it was on the
 # screen, then not again. The lock screen empties the list just as tray-clear does.
 def unreadable(st):
