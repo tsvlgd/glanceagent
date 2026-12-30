@@ -4,7 +4,7 @@
 
 * `glanceagent config` shows and changes every setting from the terminal, at once
   and without logging out. Your coding agent can use it too. `glanceagent settings`
-  opens the settings window.
+  opens the settings window, which has the same settings in the same words.
 * One size for the icons in the top bar and on the desktop. If you had chosen a size
   for the desktop, it now counts for both. The top bar never gets higher.
 
