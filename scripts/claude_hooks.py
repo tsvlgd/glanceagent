@@ -209,7 +209,11 @@ def write(path, settings):
 
 
 def not_writable(path):
-    folder = os.path.dirname(os.path.realpath(path))
+    path = os.path.realpath(path)
+    # Replacing it through its folder would work, but who made it read only meant it.
+    if os.path.exists(path) and not os.access(path, os.W_OK):
+        return "the file is read only"
+    folder = os.path.dirname(path)
     while not os.path.exists(folder):
         folder = os.path.dirname(folder)
     return None if os.access(folder, os.W_OK | os.X_OK) else f"the folder {folder} cannot be written to"

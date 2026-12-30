@@ -113,7 +113,8 @@ class InstallSafetyTests(unittest.TestCase):
         os.chmod(readonly, 0o500)
         self.addCleanup(os.chmod, readonly, 0o700)
         cases = {"note": lambda: self.write("{} // note"), "hooks list": lambda: self.write('{"hooks": []}'),
-                 "read only": lambda: (os.unlink(self.settings), os.symlink(os.path.join(readonly, "settings.json"), self.settings))}
+                 "read only file": lambda: (self.write("{}"), os.chmod(self.settings, 0o444)),
+                 "read only folder": lambda: (os.unlink(self.settings), os.symlink(os.path.join(readonly, "settings.json"), self.settings))}
         for name, prepare in cases.items():
             with self.subTest(name):
                 prepare()
@@ -125,6 +126,18 @@ class InstallSafetyTests(unittest.TestCase):
                 self.assertEqual(changed(before, self.pc.files()), [])
                 self.assertEqual(self.pc.setting("enabled-extensions"), "")
         self.install("--extension", "--opencode")  # the way out it names
+
+    def test_uninstall_leaves_a_read_only_settings_file_alone(self):
+        self.install()
+        with open(self.settings, "rb") as fh:
+            before = fh.read()
+        os.chmod(self.settings, 0o444)
+        r = self.installed("uninstall")
+        self.assertIn("the file is read only", r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
+        with open(self.settings, "rb") as fh:
+            self.assertEqual(fh.read(), before)
+        self.assertEqual(os.stat(self.settings).st_mode & 0o777, 0o444)
 
     def write(self, text):
         with open(self.settings, "w") as fh:
