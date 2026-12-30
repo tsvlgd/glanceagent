@@ -164,6 +164,7 @@ class InstallSafetyTests(unittest.TestCase):
         out = self.install().stdout
         self.assertNotIn("Installed and switched on", out)
         self.assertIn("could not be switched on from here", out)
+        self.assertIn(f"gnome-extensions enable {UUID}", out)  # comes with GNOME, unlike Extension Manager
 
     def test_a_users_own_command_link_is_kept(self):
         mine = self.pc.in_home("bin/mine")
