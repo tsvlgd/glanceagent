@@ -502,6 +502,13 @@ for side, index in (("before", 0), ("after", 9)):
     emit(S1, "permission_resolved", request="u"); wait_state(S1, "working"); time.sleep(0.6)
     st, closed = state(), ctl("clock")["result"]
     check(f"U {side} the clock: it closes, the clock does not move", panel(st)["rect"]["w"] == narrow and closed["to"] - closed["from"] <= 0.5, (panel(st)["rect"], narrow, closed))
+# The test pointer starts in the top left corner, which opens the overview in some
+# versions. Away from there first, so that what is open afterwards is from the drag.
+ctl("pointer", "move", "700", "500"); time.sleep(1)
+print("     the pointer arrives:", state()["input"])
+focus("notes.txt")
+closed = wait_for(lambda st: not st["input"]["overview"] and st["input"]["modalCount"] == 0, 5)
+check("U before the drag: nothing is open", closed, state()["input"])
 r, clock = panel(state())["rect"], state()["clockRect"]
 for action, x in (("move", r["x"] + 20), ("down", r["x"] + 20), ("move", clock["x"]), ("move", clock["x"] - 20), ("up", clock["x"] - 20)):
     ctl("pointer", action, str(x), "15"); time.sleep(0.15)
@@ -509,7 +516,7 @@ time.sleep(0.4); st = state()
 check("U dragged open to the other side of the clock", panel(st)["rect"]["x"] < st["clockRect"]["x"] and abs(st["clockRect"]["x"] - clock["x"]) <= r["w"], (panel(st)["rect"], st["clockRect"], clock))
 ctl("pointer", "move", "700", "500")
 time.sleep(0.5)
-check("U the drag opened nothing and left the focus alone", not state()["input"]["dateMenuOpen"] and state()["input"]["modalCount"] == 0
+check("U the drag opened nothing and left the focus alone", not state()["input"]["dateMenuOpen"] and not state()["input"]["overview"] and state()["input"]["modalCount"] == 0
       and "notes.txt" in (ctl("state")["focusAfter"] or ""), [state()["input"], ctl("state")["focusAfter"]])
 emit(S1, "permission_resolved", request="u"); wait_state(S1, "working")
 ctl("set", "panel-placement", "'{}'")
