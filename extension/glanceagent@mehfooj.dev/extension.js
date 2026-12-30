@@ -257,7 +257,7 @@ export default class AiActivityMonitorExtension extends Extension {
                     mark: i.marked.mark, shown: i.marked.shown, parts: Object.fromEntries(Object.entries(i.marked.parts).filter(([, a]) => a.visible && a.opacity).map(([n, a]) => [n, rect(a)])), logo: i.marked.logo, name: i.button.accessible_name,
                     count: i.count.visible ? i.count.text : null,
                     bubble: i.bubble.visible ? i.bubble.text : null, bubbleRect: rect(i.bubble), tooltip: i.tooltip.visible})),
-                tiles: this._indicators.tiles.map(t => ({provider: t.provider, shown: t.shown, bouncing: t.bouncing, motion: t.motion, hops: t.hops, moving: t.moving, offset: t.offset, mark: t.marked.mark, name: t.button.accessible_name,
+                tiles: this._indicators.tiles.map(t => ({provider: t.provider, parts: {area: rect(t.button), logo: rect(t.icon), sign: rect(t.marked.actor), dot: rect(t.dot)}, shown: t.shown, bouncing: t.bouncing, motion: t.motion, hops: t.hops, moving: t.moving, offset: t.offset, mark: t.marked.mark, name: t.button.accessible_name,
                     covered: this._desktop.isCovered(t.rect), rect: rect(t.wrapper), tooltip: t.tooltip.visible,
                     bubble: t.bubble.visible ? t.bubble.text : null})),
                 buttons: Object.fromEntries([...this._preview.actionButtons].map(([k, b]) => [k, rect(b)])),

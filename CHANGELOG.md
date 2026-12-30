@@ -7,6 +7,8 @@
   padlock, a question mark or an exclamation mark, and a green check that stays
   until you have seen the result. The clock does not move when it opens.
 * The icons in the top bar are larger and follow the height of your bar.
+* The icons on the desktop are only the logo, larger and without a coloured
+  square. A round sign on the corner shows when an agent needs you.
 * The padlock and the question mark stay until you have answered or pressed
   Dismiss, also when the window of the agent is already in front. A result or an error shows its sign
   there for about 10 seconds, without a hop or a notification.

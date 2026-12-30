@@ -24,9 +24,9 @@
     </key>
     <key name="icon-size" type="i">
       <range min="24" max="64"/>
-      <default>44</default>
-      <summary>Tile size</summary>
-      <description>Size of each tile in pixels.</description>
+      <default>54</default>
+      <summary>Icon size</summary>
+      <description>Size of each desktop icon in pixels.</description>
     </key>
     <key name="spacing" type="i">
       <range min="0" max="40"/>

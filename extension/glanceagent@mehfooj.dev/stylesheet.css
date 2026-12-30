@@ -6,17 +6,9 @@
 
 .aimon-row { spacing: 6px; }
 
-.aimon-tile {
-  background-color: rgba(247, 248, 251, 0.90);
-  border-radius: 11px;
-  box-shadow: 0 2px 8px rgba(30, 36, 48, 0.16);
-  color: #2b303b;
-  padding: 0;
-  transition-duration: 120ms;
-}
-.aimon-tile:hover { background-color: rgba(255, 255, 255, 0.97); }
-.aimon-tile:active { background-color: rgba(232, 235, 241, 0.97); }
-.aimon-tile-icon { color: #2b303b; }
+/* Desktop icons are logos with an outline of their own (lib/core/markart.js).
+   This one is for an agent without a logo. */
+.aimon-tile-icon { color: #2b303b; icon-shadow: 0 0 3px rgba(255, 255, 255, 0.9); }
 
 .aimon-side { spacing: 3px; }
 
@@ -33,10 +25,14 @@
 .aimon-completed { background-color: #6688cc; }
 .aimon-error     { background-color: #cf5f58; }
 
+/* On the wallpaper, whatever its colour. */
 .aimon-count {
-  font-size: 9px;
-  font-weight: 600;
-  color: #5d6573;
+  font-size: 11px;
+  font-weight: 700;
+  color: #ffffff;
+  background-color: rgba(32, 36, 44, 0.85);
+  border-radius: 7px;
+  padding: 0 4px;
   text-align: center;
 }
 
@@ -145,21 +141,6 @@
    through area this large. */
 .aimon-capsule { border-radius: 99px; }
 .aimon-plate { border-radius: 99px; background-color: #FFFFFF; }
-
-/* Provider tiles in their original colours (see the design mockup). */
-.aimon-tile-claude {
-  background-gradient-direction: vertical;
-  background-gradient-start: rgba(255, 244, 239, 0.96);
-  background-gradient-end: rgba(255, 223, 208, 0.96);
-  box-shadow: 0 3px 14px rgba(217, 119, 87, 0.38);
-}
-.aimon-tile-claude:hover { box-shadow: 0 4px 18px rgba(217, 119, 87, 0.5); }
-.aimon-tile-opencode {
-  background-color: rgba(246, 247, 250, 0.96);
-  box-shadow: 0 3px 14px rgba(76, 110, 220, 0.22);
-}
-.aimon-tile-opencode:hover { box-shadow: 0 4px 18px rgba(76, 110, 220, 0.34); }
-.aimon-tile { border-radius: 13px; }
 
 /* Play mode speech bubble. */
 .aimon-bubble {

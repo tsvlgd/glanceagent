@@ -9,11 +9,12 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {markFor, markedSession, motionFor} from '../core/attention.js';
+import {outlinedLogo} from '../core/markart.js';
 import {State, STATE_LABEL} from '../core/model.js';
 import {isParked} from '../core/roaming.js';
 import {fitInside, monitorAt} from '../core/screens.js';
 import {providerInfo} from '../providers.js';
-import {TileMark} from './mark.js';
+import {TileMark, image} from './mark.js';
 import {Motion, SAYINGS, popIn, popOut} from './motion.js';
 import {boxLayout} from './compat.js';
 
@@ -73,6 +74,17 @@ export function hoverPhrase(agg) {
     return agg.count > 1 ? `${name} · ${phrase} · ${agg.count} sessions` : `${name} · ${phrase}`;
 }
 
+// Without a square behind it: the outline makes it readable on any wallpaper.
+function logoIcon(file) {
+    try {
+        const [, bytes] = file.load_contents(null);
+        return image(outlinedLogo(new TextDecoder().decode(bytes)));
+    } catch (e) {
+        console.warn(`GlanceAgent: cannot read ${file.get_path()}: ${e.message}`);
+        return Gio.FileIcon.new(file);
+    }
+}
+
 class ProviderTile {
     constructor(provider, extensionDir, handlers) {
         this.provider = provider;
@@ -80,7 +92,6 @@ class ProviderTile {
         const info = providerInfo(provider);
         this.row = boxLayout({style_class: 'aimon-row', vertical: false, reactive: false});
         this.button = new St.Widget({
-            style_class: `aimon-tile ${info.tileClass ?? ''}`.trim(),
             reactive: true,
             track_hover: true,
             can_focus: false,
@@ -88,10 +99,10 @@ class ProviderTile {
             accessible_name: info.name,
         });
         const gicon = info.icon
-            ? Gio.FileIcon.new(extensionDir.get_child('icons').get_child(info.icon))
+            ? logoIcon(extensionDir.get_child('icons').get_child(info.icon))
             : new Gio.ThemedIcon({name: 'utilities-terminal-symbolic'});
         this.icon = new St.Icon({
-            gicon, style_class: 'aimon-tile-icon',
+            gicon, style_class: info.icon ? '' : 'aimon-tile-icon',
             x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER,
             x_expand: true, y_expand: true,
         });
@@ -99,7 +110,7 @@ class ProviderTile {
         this.marked = new TileMark(this.button);
 
         this.side = boxLayout({vertical: true, y_align: Clutter.ActorAlign.CENTER, style_class: 'aimon-side'});
-        this.dot = new St.Widget({style_class: 'aimon-dot', y_align: Clutter.ActorAlign.CENTER});
+        this.dot = new St.Widget({style_class: 'aimon-dot', x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER});
         this.count = new St.Label({style_class: 'aimon-count', text: '', visible: false});
         this.side.add_child(this.dot);
         this.side.add_child(this.count);
@@ -147,7 +158,8 @@ class ProviderTile {
 
     setSize(px) {
         this.button.set_size(px, px);
-        this.icon.icon_size = Math.round(px * 0.6);
+        this.icon.icon_size = px;
+        this.marked.setSize(px);
     }
 
     setPosition(x, y) {
