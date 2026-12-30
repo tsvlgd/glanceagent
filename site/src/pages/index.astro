@@ -16,8 +16,8 @@ const videoSrc = site.video.src ? (/^https?:/.test(site.video.src) ? site.video.
 const videoPoster = site.video.poster ? (/^https?:/.test(site.video.poster) ? site.video.poster : `${base}${site.video.poster}`) : undefined;
 
 const also: [string, string][] = [
-  ['Many sessions', 'A count beside each icon'],
-  ['Plain words', 'What it is doing, not raw commands'],
+  ['Parallel sessions', 'One icon per agent, with a count'],
+  ['Readable activity', 'Each tool call in plain words'],
   ['Drag to arrange', 'Order icons along the top bar'],
   ['Hover status', 'A quick summary'],
   ['Hide idle agents', 'Only what is active'],
@@ -25,8 +25,8 @@ const also: [string, string][] = [
   ['Never steals focus', 'Keep typing'],
   ['Your terminal', 'Pick the command it opens'],
   ['Reduced motion', 'Respects your setting'],
-  ['Preview installs', 'See every change first'],
-  ['Health check', 'Finds what is not working'],
+  ['Dry run', 'See every change before it is made'],
+  ['Doctor command', 'Finds what is not connected'],
   ['Runs locally', 'No account, no cloud'],
 ];
 
@@ -38,19 +38,19 @@ const noteLogo = {claude: image(logoOnPlate(claudeSvg)), opencode: image(logoOnP
 
 // Line icons, 24 by 24, drawn with the text colour.
 const now: [string, string, string][] = [
-  ['Signs on the icon', 'A padlock for approval, a question mark for a question, an exclamation mark for an error.', 'M7 11h10a1.5 1.5 0 0 1 1.5 1.5v6A1.5 1.5 0 0 1 17 20H7a1.5 1.5 0 0 1-1.5-1.5v-6A1.5 1.5 0 0 1 7 11Zm1.5 0V7.5a3.5 3.5 0 0 1 7 0V11M12 14.5v2'],
-  ['Done gets a check', 'It stays for three minutes, or until you look.', 'M8 7h8a5 5 0 0 1 0 10H8A5 5 0 0 1 8 7Zm1 5 2.2 2.2L15.5 10'],
-  ['Keeps asking', 'Until you answer, look or dismiss it.', 'M3 20c1.5-8 3.5-12 6-12s4 5 5 12c1-5 2.3-7 3.7-7S20 16 21 20M9 4v.01'],
-  ['Gets through', 'Shows over fullscreen apps and in Do\u00a0Not\u00a0Disturb.', 'M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15L6 16Zm4 5h4'],
-  ['Cleans up', 'Old and closed sessions leave on their own.', 'M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v5m4-5v5'],
-  ['Repairs itself', 'If an icon is ever drawn wrongly, the bar is put right.', 'M20 12a8 8 0 1 1-2.5-5.8M20 3.5V8h-4.5'],
+  ['Know why it stopped', 'A padlock when an agent wants permission, a question mark when it asks you something, a warning sign when a run fails.', 'M7 11h10a1.5 1.5 0 0 1 1.5 1.5v6A1.5 1.5 0 0 1 17 20H7a1.5 1.5 0 0 1-1.5-1.5v-6A1.5 1.5 0 0 1 7 11Zm1.5 0V7.5a3.5 3.5 0 0 1 7 0V11M12 14.5v2'],
+  ['Know when it is done', 'A green check when an agent finishes. It clears after three minutes, or once you look.', 'M8 7h8a5 5 0 0 1 0 10H8A5 5 0 0 1 8 7Zm1 5 2.2 2.2L15.5 10'],
+  ['No missed prompts', 'A waiting agent keeps pulsing until you answer or dismiss it.', 'M3 20c1.5-8 3.5-12 6-12s4 5 5 12c1-5 2.3-7 3.7-7S20 16 21 20M9 4v.01'],
+  ['Reaches you in fullscreen', 'Permission requests and questions show over fullscreen apps and in Do\u00a0Not\u00a0Disturb.', 'M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15L6 16Zm4 5h4'],
+  ['No stale icons', 'Ended and crashed sessions leave the bar by themselves.', 'M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v5m4-5v5'],
+  ['Corrects itself', 'If the bar ever shows a wrong icon, it redraws it.', 'M20 12a8 8 0 1 1-2.5-5.8M20 3.5V8h-4.5'],
 ];
 const next: [string, string, string][] = [
-  ['Codex', 'Planned. It does not work with Codex yet.', 'M12 5v14M5 12h14'],
-  ['More terminals', 'The right tab in Ptyxis, Kitty and tmux.', 'M4 5h16v14H4V5Zm4 5 2.5 2L8 14m5 0h3'],
-  ['Answer from the top bar', 'Approve without opening the terminal.', 'M5 12.5 10 17.5 19 7'],
+  ['Codex', 'Codex sessions beside Claude Code and OpenCode. Planned, not working yet.', 'M12 5v14M5 12h14'],
+  ['More terminals', 'Jump to the right tab in Ptyxis, Kitty and tmux, not only GNOME Terminal.', 'M4 5h16v14H4V5Zm4 5 2.5 2L8 14m5 0h3'],
+  ['Allow or deny from the card', 'Answer a permission request without switching to the terminal.', 'M5 12.5 10 17.5 19 7'],
 ];
-const plan = [{key: 'now', label: 'Here now', items: now}, {key: 'next', label: 'Coming next', items: next}];
+const plan = [{key: 'now', label: 'In this beta', items: now}, {key: 'next', label: 'Coming next', items: next}];
 
 const oneLine = `curl -fsSL ${site.installUrl} | bash`;
 const clone = [
@@ -72,7 +72,7 @@ const faq = [
   ]},
   {title: 'Using it', items: [
     {q: 'How do I install it?', a: `Paste this into a terminal: \`${oneLine}\` Then log out and back in, and send your agent a message.`},
-    {q: 'Can I approve a request from the icon?', a: 'No. The card shows the request and takes you to the terminal, where you answer as usual.'},
+    {q: 'Can I allow or deny a request from the icon?', a: 'Not yet. The card shows the request and takes you to its terminal, where you answer as usual. Allow and Deny on the card come next.'},
     {q: 'Will I notice it in fullscreen or Do Not Disturb?', a: 'Yes. Approvals and questions still show, and stay until you deal with them. You can switch that off in the settings.'},
     {q: 'Can I run several sessions at once?', a: 'Yes. Each agent has one icon, with a number when it runs more than one session. The card opens on the session that needs you, and you can switch to the others.'},
     {q: 'Why is there no icon after installing?', a: 'Log out and back in, restart OpenCode and its background server if they were running, then send your agent a message. Still nothing? Run `~/.local/bin/glanceagent doctor` to see what to fix.'},
@@ -88,7 +88,7 @@ const faq = [
       <div class="hero-grid">
         <h1 id="hero-h">Know when your&nbsp;AI agents need&nbsp;you.</h1>
         <div class="hero-aside">
-          <p class="lede">See every Claude Code and OpenCode session in your GNOME top bar. Spot who needs&nbsp;you, read the question, jump to the terminal.</p>
+          <p class="lede">Every Claude Code and OpenCode session lives in your GNOME top bar. See which agent is waiting on&nbsp;you, read its prompt, jump to its terminal.</p>
           <div class="ctas">
             <a class="btn btn-primary" href="#install">Get started free</a>
             <a class="btn btn-glass" href={site.repoUrl}>
@@ -126,7 +126,7 @@ const faq = [
         <article class="feat glass" data-item>
           <div class="feat-copy">
             <h3>Every agent, at a glance</h3>
-            <p>The icon moves while an agent works and pulses when it needs you. A sign on its corner tells you why.</p>
+            <p>The icon moves while an agent is working and pulses when it is waiting on you. A sign on its corner tells you why.</p>
             <ul class="signs">
               {signs.map(([src, name]) => (<li><img src={src} alt="" width="20" height="20" />{name}</li>))}
             </ul>
@@ -137,7 +137,7 @@ const faq = [
         <article class="feat glass" data-item>
           <div class="feat-copy">
             <h3>See the question, jump to it</h3>
-            <p>Click an icon to read what the agent is asking, then jump to its terminal.</p>
+            <p>Click an icon to read the permission request or the question, then jump to the terminal that session runs in.</p>
           </div>
           <div class="feat-shot"><QuestionScene client:idle base={base} /></div>
         </article>
@@ -145,7 +145,7 @@ const faq = [
         <article class="feat glass" data-item>
           <div class="feat-copy">
             <h3>Alerts without the noise</h3>
-            <p>One alert per session, never a pile. Quick tasks stay silent, and nothing pings while you are already looking.</p>
+            <p>One notification per session, never a pile. Short runs stay silent, and nothing pings while you are already looking.</p>
           </div>
           <div class="feat-shot">
             <div class="notes" aria-hidden="true">
@@ -172,7 +172,7 @@ const faq = [
 
     <section class="section wrap" id="next" aria-labelledby="next-h" data-reveal>
       <div class="head-center">
-        <h2 id="next-h">What is new, and what is next</h2>
+        <h2 id="next-h">In this beta, and coming next</h2>
       </div>
       <div class="plan glass" data-item>
         {plan.map((p) => (
@@ -250,7 +250,7 @@ const faq = [
         <div>
           <h3>Product</h3>
           <a href="#features">Features</a>
-          <a href="#next">What is new</a>
+          <a href="#next">Roadmap</a>
           <a href="#install">Install</a>
           <a href="#faq">FAQ</a>
         </div>
