@@ -71,7 +71,7 @@ settings are there too.
 
 `glanceagent config` lists every setting and says how to change it.
 `glanceagent settings` opens the same settings in a window. A change shows at once.
-More in the [guide](https://github.com/tsvlgd/glanceagent/blob/main/docs/GUIDE.md).
+More in the [guide](https://github.com/tsvlgd/glanceagent/blob/main/docs/SETTINGS.md).
 
 ## If something does not work
 
