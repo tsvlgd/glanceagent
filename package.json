@@ -1,6 +1,6 @@
 {
   "name": "glanceagent",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "type": "module",
   "description": "GNOME Shell top bar icons and desktop tiles that show Claude Code and OpenCode session activity",
