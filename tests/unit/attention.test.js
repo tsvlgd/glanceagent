@@ -232,6 +232,8 @@ test('no approval gets lost after a dismissed one', () => {
     two.at('permission', 100, {request: 'a'});
     two.at('permission', 101, {request: 'b', agent: 'helper'});
     two.st.dismiss(KEY);
+    two.at('tool_end', 101.5, {agent: 'other'}); // answers nothing
+    assert.equal(two.mark(101.5), null);
     two.at('permission_resolved', 102, {request: 'b', agent: 'helper'});
     assert.equal(two.mark(102), 'approval');
 });
