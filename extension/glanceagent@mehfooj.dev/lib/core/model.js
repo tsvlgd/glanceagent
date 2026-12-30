@@ -210,6 +210,7 @@ const pendingKey = event => [event.agent || 'main', event.request].filter(Boolea
 // The session leaves WAITING only when nothing is still blocked.
 function resolvePending(s, event, ts) {
     const own = pendingKey(event);
+    const before = Object.keys(s.pending).length;
     delete s.pending[own];
     if (!event.request) {
         for (const key of Object.keys(s.pending)) {
@@ -230,8 +231,9 @@ function resolvePending(s, event, ts) {
         s.waitingKind = null;
         s.detail = s.activeTools > 0 ? 'Working' : 'Generating response';
     } else {
-        // Dismiss was about the one that is answered now.
-        s.dismissed = false;
+        // Dismiss was about the one that is answered now, if one is.
+        if (left.length < before)
+            s.dismissed = false;
         s.waitingKind = left[0].kind;
         s.detail = left[0].detail;
     }
