@@ -63,7 +63,7 @@ A change shows at once, without logging out. If the command is not found, write
 
 `glanceagent config` lists every setting with its value and what it does, so your
 coding agent can do this for you: just ask it. Prefer a window?
-`glanceagent settings` opens the same settings there. [More about it](docs/GUIDE.md)
+`glanceagent settings` opens the same settings there. [More about it](docs/SETTINGS.md)
 
 ## Something not working?
 
@@ -96,7 +96,7 @@ and paste the output.
 ## More
 
 [Install guide](docs/INSTALL.md) ·
-[Settings](docs/GUIDE.md) ·
+[Settings](docs/SETTINGS.md) ·
 [How it works](docs/ARCHITECTURE.md) ·
 [Connect an agent](docs/ADAPTERS.md) ·
 [Contributing](CONTRIBUTING.md)
