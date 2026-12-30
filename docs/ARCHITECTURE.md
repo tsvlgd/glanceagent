@@ -148,10 +148,10 @@ counts as seeing it and withdraws its notification. Every unsure case notifies.
 
 The sign on the icon does not go with the motion, because a window in front does
 not prove that the user reads that session. An approval or a question keeps its
-sign until it is settled or the session ends, also when seen or dismissed. A
+sign until it is settled, dismissed or the session ends, also when seen. A
 result or an error that arrives while the user looks keeps its sign for 10
 seconds. One that arrived unseen keeps it until it is seen, plus 2 seconds, or
-until the hold time ends. Dismiss removes it at once. Among several sessions an
+until the hold time ends. Dismiss removes any sign at once. Among several sessions an
 approval comes first, then what was not seen yet. The hover label, the accessible
 name and the card speak of the same session (`markedSession` in the pure
 `lib/core/attention.js`). One timer ends signs and repeats reminders, and it runs

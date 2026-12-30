@@ -178,18 +178,41 @@ function signs() {
         }};
 }
 
-test('an open approval or question keeps its sign, watched, visited or dismissed', () => {
+test('an open approval or question keeps its sign, watched or visited', () => {
     for (const [kind, mark] of [['permission', 'approval'], ['input_needed', 'question']]) {
-        for (const see of ['watched', 'arrived', 'dismissed']) {
+        for (const see of ['watched', 'arrived']) {
             const s = signs();
             s.at(kind, 100);
-            assert.equal(see === 'dismissed' ? s.st.acknowledge(KEY) : s[see](100), true);
+            assert.equal(s[see](100), true);
             assert.equal(s.next(100), null); // no timer for a sign that has no end
             assert.equal(s.mark(5000), mark, `${kind} ${see}`);
             // Quiet all the same.
             assert.equal(motionFor(s.group()), 'none');
             assert.equal(s.group().acknowledged, true);
             assert.equal(nextReminder(s.st.liveSessions(), 5000), null);
+        }
+    }
+});
+
+test('dismiss takes the sign of an open question away, and the next one brings it back', () => {
+    for (const [kind, mark] of [['permission', 'approval'], ['input_needed', 'question']]) {
+        for (const seen of [false, true]) {
+            const s = signs();
+            s.at(kind, 100, {request: 'a'});
+            if (seen)
+                s.watched(100);
+            assert.equal(s.mark(100), mark);
+            assert.equal(s.st.dismiss(KEY), true);
+            assert.equal(s.mark(101), null);
+            assert.equal(s.st.get(KEY).state, 'waiting'); // only the sign went
+            assert.equal(s.st.dismiss(KEY), false);
+            s.at(kind, 102, {request: 'a'}); // the same question, reported twice
+            assert.equal(s.mark(102), null);
+            s.at(kind, 103, {request: 'b'});
+            assert.equal(s.mark(103), mark);
+            s.st.dismiss(KEY);
+            s.at('turn_complete', 104);
+            assert.equal(s.mark(104), 'done');
         }
     }
 });
@@ -245,14 +268,14 @@ test('dismiss ends the sign of a result at once, and nothing makes a sign longer
     s.watched(100);
     assert.equal(s.watched(105), false);
     assert.equal(s.next(105), 5);
-    assert.equal(s.st.acknowledge(KEY), true);
+    assert.equal(s.st.dismiss(KEY), true);
     assert.equal(markFor(s.group()), null);
     assert.equal(s.next(105), null);
-    assert.equal(s.st.acknowledge(KEY), false);
+    assert.equal(s.st.dismiss(KEY), false);
     assert.equal(s.arrived(106), false); // it does not come back
     const unseen = signs();
     unseen.at('turn_error', 100);
-    unseen.st.acknowledge(KEY);
+    unseen.st.dismiss(KEY);
     assert.equal(markFor(unseen.group()), null);
 });
 

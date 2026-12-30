@@ -27,11 +27,11 @@ export function motionFor({state, acknowledged, sessions}) {
 
 // What one session needs the user to see: 'approval', 'question', 'error',
 // 'done' or null. An approval or a question is needed until it is settled, seen
-// or not: a window in front does not prove that anybody read it. A seen result or
-// error is needed until its sign ends (SessionStore.acknowledge). A hidden
-// session needs nothing.
+// or not: a window in front does not prove that anybody read it. Only Dismiss ends
+// it earlier. A seen result or error is needed until its sign ends
+// (SessionStore.acknowledge). A hidden session needs nothing.
 function needOf(s) {
-    if (s.hidden || (s.acknowledged && s.state !== State.WAITING && !s.signUntil))
+    if (s.hidden || s.dismissed || (s.acknowledged && s.state !== State.WAITING && !s.signUntil))
         return null;
     switch (s.state) {
     case State.WAITING:

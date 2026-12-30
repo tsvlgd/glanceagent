@@ -216,6 +216,14 @@ export class DemoEngine {
     }
   }
 
+  dismiss(provider) {
+    const s = this.session(provider);
+    if (s && this.store.dismiss(s.key)) {
+      this.version++;
+      this.onChange();
+    }
+  }
+
   reset() {
     for (const a of AGENTS) {
       this.clear(a.provider);

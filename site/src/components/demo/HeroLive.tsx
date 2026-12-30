@@ -115,7 +115,7 @@ export default function HeroLive({base = '/'}: {base?: string}) {
     setBubbles((b) => ({...b, [provider]: null}));
     setCard({provider, from});
   }, []);
-  const dismiss = useCallback((provider: Provider) => { e.acknowledge(provider); setCard(null); }, [e]);
+  const dismiss = useCallback((provider: Provider) => { e.dismiss(provider); setCard(null); }, [e]);
   const openTerminal = useCallback((provider: Provider) => {
     setCard(null);
     setTab(provider);
