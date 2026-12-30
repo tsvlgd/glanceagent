@@ -26,8 +26,9 @@ SCHEMA = "org.gnome.shell.extensions.glanceagent"
 COMMAND = os.path.basename(os.environ.get("GLANCEAGENT_CMD", "glanceagent"))
 # Short names for what people change most, in the order they are listed.
 SHORT = {
-    "size": "logo-size", "float": "desktop-play", "show-on": "show-on", "edge": "edge", "hide-idle": "hide-idle",
-    "fullscreen": "approvals-get-through", "notify-done": "notify-completed", "notify-error": "notify-error",
+    "size": "logo-size", "top-bar": "panel-indicators", "desktop-icons": "desktop-tiles", "float": "desktop-play",
+    "show-on": "show-on", "edge": "edge", "hide-idle": "hide-idle", "fullscreen": "approvals-get-through",
+    "notify-done": "notify-completed", "notify-error": "notify-error",
 }
 RENAMED = {"icon-size": "logo-size"}  # still in the schema, only to carry its value over
 # Saved when an icon is dropped. They can be read and reset, but are not for the list.
