@@ -89,7 +89,9 @@ while IFS= read -r file; do
   [ -f "$file" ] || continue
   found=0; grep -qsE '(glanceagent|aimon)_hook\.py' "$file" || found=$?
   [ "$found" != 1 ] || continue  # readable, and none of our entries in it
-  if [ -n "$DRY" ]; then echo "[dry run] remove our hook entries from $file"
+  if [ -n "$DRY" ]; then
+    echo "[dry run] remove our hook entries from $file"
+    python3 "$ROOT/scripts/claude_hooks.py" uninstall "$file" --dry-run || true
   elif ! python3 "$ROOT/scripts/claude_hooks.py" uninstall "$file"; then LEFT+=("our hook entries in $file"); CLAUDE_LEFT=1
   else
     for backups in "$file.glanceagent-backup-*" "$file.aimon-backup-*"; do

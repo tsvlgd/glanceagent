@@ -281,7 +281,7 @@ if [ "${#CLAUDE_FILES[@]}" -gt 0 ]; then
   for file in "${CLAUDE_FILES[@]}"; do
     run mkdir -p "$(dirname "$file")"
     if [ -n "$DRY" ]; then
-      echo "[dry run] add these hooks to $file (your own hooks stay):"
+      echo "[dry run] add our hook entries to $file"
       python3 "$ROOT/scripts/claude_hooks.py" install "$file" "$DATA_DIR/glanceagent_hook.py" --dry-run
       continue
     fi
