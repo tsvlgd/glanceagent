@@ -62,7 +62,7 @@ emit(f"asked-{RUN}", "permission", detail="Approve: three")
 agents["killed"].kill(); agents["killed"].wait()
 switch_extension(True)
 rebuilt = {"works": "working", "asks": "waiting", "answered": "working", "finished": "completed", "meanwhile": "completed", "asked": "waiting"}
-check("A switched off and on: open approvals are back, nothing old is", settled(rebuilt, [(APPROVAL, "Approve: one"), (APPROVAL, "Approve: three")]), now())
+check("A switched off and on: open approvals are back, nothing old is", settled(rebuilt, [(APPROVAL, "web-shop · Approve: one"), (APPROVAL, "web-shop · Approve: three")]), now())
 check("A the icon asks and counts", panel(state())["motion"] == "ask" and panel(state())["count"] == "6", panel(state()))
 
 # B. The same for a new shell.
@@ -70,7 +70,7 @@ emit(f"asked-{RUN}", "tool_end", tool="Bash")
 wait_for(lambda st: shown(st)["asked"] == "working")
 restart_shell()
 rebuilt["asked"] = "working"
-check("B shell restarted: open approval is back, nothing old is", settled(rebuilt, [(APPROVAL, "Approve: one")]), now())
+check("B shell restarted: open approval is back, nothing old is", settled(rebuilt, [(APPROVAL, "web-shop · Approve: one")]), now())
 emit(f"asks-{RUN}", "tool_end", tool="Bash")
 rebuilt["asks"] = "working"
 check("B answered after that: its notification goes", settled(rebuilt, []), now())
@@ -84,7 +84,7 @@ check("C its file is gone", not os.path.exists(spool_file(f"works-{RUN}")), os.l
 agents["works"].wait()
 ctl("tray-clear")
 emit(f"asks-{RUN}", "permission", detail="Approve: four")
-wait_for(lambda st: notes(st) == [(APPROVAL, "Approve: four")])
+wait_for(lambda st: notes(st) == [(APPROVAL, "web-shop · Approve: four")])
 agents["asks"].kill(); agents["asks"].wait()
 del rebuilt["asks"]
 check("C killed while it asks: the question goes, the end is said once", settled(rebuilt, [(ENDED, "web-shop: the agent process exited without closing its session")]), now())
