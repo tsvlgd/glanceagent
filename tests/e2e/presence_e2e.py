@@ -508,6 +508,8 @@ for action, x in (("move", r["x"] + 20), ("down", r["x"] + 20), ("move", clock["
 time.sleep(0.4); st = state()
 check("U dragged open to the other side of the clock", panel(st)["rect"]["x"] < st["clockRect"]["x"] and abs(st["clockRect"]["x"] - clock["x"]) <= r["w"], (panel(st)["rect"], st["clockRect"], clock))
 ctl("pointer", "move", "700", "500")
+time.sleep(0.5); print("     focus after the drag:", ctl("state")["focusAfter"])
+focus("notes.txt")
 emit(S1, "permission_resolved", request="u"); wait_state(S1, "working")
 ctl("set", "panel-placement", "'{}'")
 
@@ -568,6 +570,12 @@ emit_oc(OA, "prompt", A, detail="x")
 for bar, logo in (("#131313", "opencode-dark.svg"), ("#f4f5f8", "opencode.svg"), ("#131313", "opencode-dark.svg")):
     ctl("bar", bar)
     check(f"L bar {bar}: the logo that can be seen on it", oc_logo(logo), state()["panel"])
+# Through a see through bar only the text tells, and not every theme gives it to the buttons too.
+ctl("bar", "transparent")
+for text, logo in (("#f2f2f2", "opencode-dark.svg"), ("#1d1d1f", "opencode.svg"), ("#f2f2f2", "opencode-dark.svg")):
+    ctl("labels", text)
+    check(f"L see through bar, text {text}: the logo that can be seen with it", oc_logo(logo), state()["panel"])
+ctl("labels"); ctl("bar", "#131313")
 for i, cwd in enumerate(others):
     emit_oc(f"other{i}-{RUN}", "turn_complete", cwd)
 emit_oc(OA, "turn_complete", A)

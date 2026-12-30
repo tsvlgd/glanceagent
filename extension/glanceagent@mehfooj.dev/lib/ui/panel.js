@@ -46,12 +46,16 @@ class PanelIcon {
         });
         this.icon = this.marked.icon;
         this.button.add_child(this.marked.actor);
+        // Shows nothing. Themes can give the labels in the bar another colour than
+        // the buttons, and it is the text that was chosen to be read there.
+        this._sample = new St.Label({text: ''});
+        this.marked.actor.add_child(this._sample);
         // Both change with the theme, and the bar also with what is behind it.
         this._barIds = [
             Main.panel.connect('style-changed', () => this._syncBar()),
             Main.panel.connect('notify::height', () => this._soon()),
         ];
-        this.button.connect('style-changed', () => this._syncBar());
+        this._sample.connect('style-changed', () => this._syncBar());
         this._scaleId = themeContext().connect('notify::scale-factor', () => this._soon());
         // A label or a bubble under the icon follows it while it changes its width.
         this.button.connect('notify::allocation', () => {
@@ -146,9 +150,9 @@ class PanelIcon {
 
     _syncBar() {
         // Without a stage there is no theme yet; the style changes on arrival.
-        if (this.button.get_stage() && Main.panel.get_stage()) {
+        if (this._sample.get_stage() && Main.panel.get_stage()) {
             this.marked.setDarkBar(isDarkBar(Main.panel.get_theme_node().get_background_color(),
-                this.button.get_theme_node().get_foreground_color()));
+                this._sample.get_theme_node().get_foreground_color()));
         }
     }
 

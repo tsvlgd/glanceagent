@@ -170,6 +170,11 @@ export class DevControl {
                 Main.panel.style = args[0] ? `background-color: ${args[0]};${args[1] ? ` height: ${args[1]}px;` : ''}` : null;
                 result = {bar: args[0] ?? null};
                 break;
+            case 'labels':
+                // labels <css colour>: a theme with this text in the bar, whatever its buttons say; without one, the real theme again.
+                this._setLabels(args[0]);
+                result = {labels: args[0] ?? null};
+                break;
             case 'scale':
                 // scale <1 or 2>: everything drawn at that size, as on a sharper display.
                 St.ThemeContext.get_for_stage(global.stage).scale_factor = Number(args[0]);
@@ -228,12 +233,24 @@ export class DevControl {
         this._log({cmd: line, focusBefore: before, focusAfter: this._focusTitle(), result});
     }
 
+    _setLabels(colour) {
+        const theme = St.ThemeContext.get_for_stage(global.stage).get_theme();
+        if (this._labels)
+            theme.unload_stylesheet(this._labels);
+        this._labels = colour ? Gio.File.new_for_path(`${this._path}.${colour.slice(1)}.css`) : null;
+        if (!colour)
+            return;
+        GLib.file_set_contents(this._labels.get_path(), `#panel .panel-button StLabel { color: ${colour} !important; }`);
+        theme.load_stylesheet(this._labels);
+    }
+
     _seeClock() {
         const clock = Main.panel.statusArea.dateMenu.container;
         this._clockAt.push(clock.get_transformed_position()[0] + clock.get_transformed_size()[0] / 2);
     }
 
     destroy() {
+        this._setLabels(null);
         if (this._clockId)
             global.stage.disconnect(this._clockId);
         this._clockId = 0;
