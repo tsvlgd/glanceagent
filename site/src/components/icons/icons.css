@@ -1,0 +1,42 @@
+/* The agent icons (icons.tsx). --u is one pixel of the extension: the hero sets
+   it in rem, so that a larger text size grows the icons too. */
+.gi-bar, .gi-desk { --u: var(--icon-unit, 1px); }
+.gi-bar, .gi-face { position: relative; display: block; flex: none; }
+.gi-bar :is(i, img), .gi-face img { position: absolute; display: block; max-width: none; }
+.gi-desk { display: inline-flex; align-items: center; gap: calc(6 * var(--u)); }
+.gi-desk .dot, .gi-bar .dot { border-radius: 50%; background: var(--st, var(--idle)); }
+
+/* The capsule opens out of the logo in 160 ms, and the sign comes last. */
+.gi-bar { transition: width 160ms ease-out; }
+.gi-capsule, .gi-plate, .gi-logo { transition: left 160ms ease-out, top 160ms ease-out, width 160ms ease-out, height 160ms ease-out, opacity 80ms ease-out; }
+.gi-capsule, .gi-plate { border-radius: 99px; opacity: 0; }
+.gi-plate { background: #fff; }
+[data-open] > .gi-move > :is(.gi-capsule, .gi-plate) { opacity: 1; }
+[data-open] > .gi-dot { opacity: 0; }
+.gi-sign { animation: gi-show 160ms ease-out; }
+@keyframes gi-show { 0%, 40% { opacity: 0; } 100% { opacity: 1; } }
+
+/* Motion, mirrored from lib/ui/motion.js and lib/core/steps.js. */
+.gi-move { display: block; }
+.gi-work { animation: gi-work 960ms step-end infinite; }
+.gi-ask { animation: gi-hop 750ms linear infinite; }
+.gi-attention { animation: gi-hop 750ms linear 4; }
+@keyframes gi-work {
+  0%, 100% { transform: translateY(0); }
+  16.67%, 83.33% { transform: translateY(calc(var(--step) / -3)); }
+  33.33%, 66.67% { transform: translateY(calc(var(--step) / -1.5)); }
+  50% { transform: translateY(calc(-1 * var(--step))); }
+}
+@keyframes gi-hop {
+  0% { transform: translateY(0); animation-timing-function: ease-out; }
+  22.6% { transform: translateY(calc(-1 * var(--hop))); animation-timing-function: ease-in; }
+  45% { transform: translateY(0); animation-timing-function: ease-out; }
+  56% { transform: translateY(calc(var(--hop) / -4)); animation-timing-function: ease-in; }
+  67% { transform: translateY(0); animation-timing-function: ease-out; }
+  73% { transform: translateY(calc(var(--hop) / -16)); animation-timing-function: ease-in; }
+  79%, 100% { transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gi-move, .gi-sign { animation: none; }
+  .gi-bar, .gi-capsule, .gi-plate, .gi-logo { transition: none; }
+}

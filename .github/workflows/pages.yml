@@ -1,7 +1,7 @@
 name: Deploy site to GitHub Pages
 
 # Builds the Astro landing page in site/ and publishes it to GitHub Pages.
-# The demo runs the extension's core, so changes there publish the site too.
+# The demo runs the extension's core and icons, so changes there publish the site too.
 
 on:
   push:
@@ -9,6 +9,7 @@ on:
     paths:
       - 'site/**'
       - 'extension/glanceagent@mehfooj.dev/lib/core/**'
+      - 'extension/glanceagent@mehfooj.dev/icons/**'
       - 'scripts/get.sh'
       - '.github/workflows/pages.yml'
   workflow_dispatch:

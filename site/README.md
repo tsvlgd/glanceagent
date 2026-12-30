@@ -32,8 +32,8 @@ Every value that changes between deployments lives in `site.config.mjs`.
 The output in `dist/` is plain files, so any static host works.
 
 **GitHub Pages** (workflow included): in the repository settings, open Pages and
-set Source to GitHub Actions. Every push to `main` that touches `site/` or
-`lib/core` then builds and publishes the site.
+set Source to GitHub Actions. Every push to `main` that touches `site/`,
+`lib/core`, the icons or `scripts/get.sh` then builds and publishes the site.
 
 **Cloudflare Pages, Netlify or Vercel**: import the repository and set
 
@@ -56,6 +56,7 @@ site/
   src/pages/index.astro      the page and its text
   src/components/demo/       live demo, runs the extension's own state code
   src/components/features/   animated feature cards
+  src/components/icons/      the agent icons, drawn with the extension's own sizes and signs
   src/components/stageshow/  the parts of the Stageshow kit in use (MIT, see its LICENSE)
   public/                    files served as they are (favicon, og.png, logos)
 ```

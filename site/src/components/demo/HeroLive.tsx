@@ -6,7 +6,8 @@ import {useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState} f
 import {Stage} from '../stageshow/stage';
 import {useReducedMotion} from '../stageshow/reduced-motion';
 import type {Act} from '../stageshow/act';
-import {AGENTS, CHECK_IMAGE, DemoEngine, LOG_LINES, SAYINGS, State, STATE_LABEL, agentOf, formatAgo, formatDuration, markFor, motionFor, signImage} from './engine.js';
+import {BarIcon, DesktopIcon} from '../icons/icons';
+import {AGENTS, DemoEngine, LOG_LINES, SAYINGS, State, STATE_LABEL, agentOf, formatAgo, formatDuration, markFor, motionFor} from './engine.js';
 import './demo.css';
 import './hero.css';
 
@@ -18,11 +19,7 @@ type Mode = 'tour' | 'live';
 // the page for: the width below which the phone layout applies, and the card.
 const PHONE_REM = 37.5;
 const CARD_REM = 21.25;
-
-function Motion({mode, token, amp, children}: {mode: string; token?: number; amp: number; children: React.ReactNode}) {
-  // A new result (token) restarts its four hops; a question hops until it is answered.
-  return <span className={`ga-m ga-m-${mode}`} style={{['--amp' as string]: `${amp}px`}} key={mode === 'attention' ? `a${token}` : mode}>{children}</span>;
-}
+const BAR_REM = 2.5;
 
 const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
@@ -218,12 +215,12 @@ export default function HeroLive({base = '/'}: {base?: string}) {
             const cx = r.x + r.width / 2;
             if (card.from === 'bar') {
               const left = inside(cx - cw / 2);
-              cardBox = {left, top: px(2.625), notch: cx - left};
+              cardBox = {left, top: px(BAR_REM + 0.5), notch: cx - left};
             } else if (phone) {
               cardBox = {left: inside(cx - cw / 2), top: r.y + r.height + px(0.5), notch: null};
             } else {
               const left = inside(cx > size.w / 2 ? r.x - cw - px(0.625) : r.x + r.width + px(0.625));
-              cardBox = {left, top: Math.max(px(2.625), Math.min(r.y - 4, size.h - px(19))), notch: null};
+              cardBox = {left, top: Math.max(px(BAR_REM + 0.5), Math.min(r.y - 4, size.h - px(19))), notch: null};
             }
           }
           // A card can lie over the tiles. One that would stick out from under
@@ -251,13 +248,11 @@ export default function HeroLive({base = '/'}: {base?: string}) {
                       const mark = markFor(agg);
                       return (
                         <button key={a.provider} type="button" data-target={`pi-${a.provider}`} data-cursor="pointer"
-                          className={`ga-pi is-${st}${open ? ' is-open' : ''}${mark === 'done' ? ' is-done' : ''}`}
+                          className={`ga-pi is-${st}${open && !mark ? ' is-open' : ''}${mark ? ' is-marked' : ''}`}
                           aria-label={`${a.name}: ${(STATE_LABEL as any)[st]}. Open preview`}
                           aria-expanded={open}
                           onClick={() => (open ? setCard(null) : openCard(a.provider, 'bar'))}>
-                          <Motion mode={motionFor(agg)} token={agg?.attentionSince} amp={3}><img src={logo(a)} alt="" width="18" height="18" />{mark && mark !== 'done' && <img className="ga-sign" src={signImage(mark)} alt="" />}</Motion>
-                          {mark === 'done' && <img className="ga-check" src={CHECK_IMAGE} alt="" />}
-                          {!mark && <i className="dot" />}
+                          <BarIcon provider={a.provider} mark={mark} move={motionFor(agg)} />
                           {bubbles[a.provider] && <span className="ga-bubble ga-bubble-bar" aria-hidden="true">{bubbles[a.provider]}</span>}
                         </button>
                       );
@@ -277,10 +272,9 @@ export default function HeroLive({base = '/'}: {base?: string}) {
                   return (
                     <button key={a.provider} type="button" data-target={`tile-${a.provider}`}
                       className={`ga-tile ga-tile-${i} is-${st}`} data-covered={covered(a.provider) || undefined}
-                      aria-label={`${a.name} desktop tile: ${(STATE_LABEL as any)[st]}. Open preview`}
+                      aria-label={`${a.name} on the desktop: ${(STATE_LABEL as any)[st]}. Open preview`}
                       onClick={() => openCard(a.provider, 'tile')}>
-                      <Motion mode={motionFor(agg)} token={agg?.attentionSince} amp={4}><span className="ga-tile-face"><img src={logo(a)} alt="" width="24" height="24" />{mark && <img className="ga-sign" src={signImage(mark)} alt="" />}</span></Motion>
-                      <i className="dot" style={mark ? {visibility: 'hidden'} : undefined} />
+                      <DesktopIcon provider={a.provider} mark={mark} move={motionFor(agg)} />
                       {bubbles[a.provider] && <span className="ga-bubble ga-bubble-tile" aria-hidden="true">{bubbles[a.provider]}</span>}
                     </button>
                   );
@@ -344,7 +338,7 @@ export default function HeroLive({base = '/'}: {base?: string}) {
               {card && cardBox && cardSession && cardAgent && (
                 <div className="ga-card" style={{left: cardBox.left, top: cardBox.top, width: cw}} role="dialog" aria-label={`${cardAgent.name} preview`}>
                   <div className="ga-card-head">
-                    <span className="ga-card-tile"><img src={logo(cardAgent)} alt="" width="22" height="22" /></span>
+                    <img className="ga-card-logo" src={logo(cardAgent)} alt="" width="28" height="28" />
                     <span className="ga-card-title">
                       <b>{cardAgent.name}</b>
                       <small className={`is-${cardSession.state}`}><i className="dot" />{cardAgent.project} · {formatAgo(now - cardSession.since)}</small>

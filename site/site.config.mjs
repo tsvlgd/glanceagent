@@ -11,6 +11,8 @@ export const site = {
   base: process.env.BASE_PATH || '/',
   repoUrl: 'https://github.com/tsvlgd/glanceagent',
   repoDir: 'glanceagent',
+  // Always the public address, also when the site is built for another place.
+  installUrl: 'https://tsvlgd.github.io/glanceagent/get.sh',
   title: 'GlanceAgent: know when your AI agents need you',
   description:
     'A GNOME Shell extension that shows what your Claude Code and OpenCode sessions are doing as small moving icons in the top bar and on the desktop.',
