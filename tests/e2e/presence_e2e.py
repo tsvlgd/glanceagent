@@ -508,8 +508,9 @@ for action, x in (("move", r["x"] + 20), ("down", r["x"] + 20), ("move", clock["
 time.sleep(0.4); st = state()
 check("U dragged open to the other side of the clock", panel(st)["rect"]["x"] < st["clockRect"]["x"] and abs(st["clockRect"]["x"] - clock["x"]) <= r["w"], (panel(st)["rect"], st["clockRect"], clock))
 ctl("pointer", "move", "700", "500")
-time.sleep(0.5); print("     focus after the drag:", ctl("state")["focusAfter"])
-focus("notes.txt")
+time.sleep(0.5)
+check("U the drag opened nothing and left the focus alone", not state()["input"]["dateMenuOpen"] and state()["input"]["modalCount"] == 0
+      and "notes.txt" in (ctl("state")["focusAfter"] or ""), [state()["input"], ctl("state")["focusAfter"]])
 emit(S1, "permission_resolved", request="u"); wait_state(S1, "working")
 ctl("set", "panel-placement", "'{}'")
 
@@ -683,9 +684,13 @@ for i, ms in enumerate((100, 250, 400, 450, 500, 600, 700) * 3 + (1500,) * 3):
 check("O after short and long hangs: icon and tile stay in their slots",
       all(-3.01 <= icon <= 0.01 and -4.01 <= t <= 0.01 for _, icon, t in seen) and state()["barFailures"] == 0, seen)
 seen = []
-for _ in range(12):
+def heights(n):
+    return len({round(o[n], 1) for o in seen})
+# At least a whole round of the steps, and longer when a slow computer sees few of them.
+began = time.time()
+while time.time() - began < 1.2 or (min(heights(0), heights(1)) < 3 and time.time() - began < 10):
     seen.append(offsets()); time.sleep(0.07)
-check("O and both still move", all(len({round(o[n], 1) for o in seen}) > 2 for n in (0, 1)), seen)
+check("O and both still move", min(heights(0), heights(1)) > 2, seen)
 check("O in whole pixels", all(v == round(v) for o in seen for v in o), seen)
 
 # Working may last for many minutes, so it must not keep the shell drawing. The
@@ -711,7 +716,7 @@ for name, off, on in (("GNOME's animations", ("reduced-motion", "on"), ("reduced
     ctl(*on)
     check(f"O {name} back on: both step", both_step(), [state()["stepping"], panel(state()), tile(state())])
 ctl("fullscreen")
-check("O hidden by a fullscreen window: no timer", wait_for(lambda st: not st["stepping"]), [panel(state()), tile(state())])
+check("O hidden by a fullscreen window: no timer", wait_for(lambda st: not st["stepping"]), [ctl("state")["focusAfter"], state()["input"], state()["banner"], panel(state()), tile(state())])
 ctl("fullscreen")
 check("O back from fullscreen: both step", both_step(), [panel(state()), tile(state())])
 # The turn ends at any point of a step: the icon hops and rests in its place.
