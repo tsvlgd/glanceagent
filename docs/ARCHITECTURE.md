@@ -158,10 +158,12 @@ bar. A sign reaches into the space beside the icon and moves nothing. When an ic
 with a number of sessions stands beside the clock, as much empty room is added on
 the other side of the clock, so the clock keeps its place.
 
-The user can choose the size of the logo (`logo-size`), one number for both places. The
-top bar uses it up to those nine tenths, so the bar never gets higher.
+The user can choose the size of the logo (`logo-size`). It is always the same in both
+places: a number above those nine tenths is limited in the top bar and on the desktop.
+The extension writes that limit to `size-limit`, so that the settings window and the
+command can say what is used.
 
-A desktop icon has the logo in the same size, or in the chosen one, on a square of light
+A desktop icon has the logo in the same size, on a square of light
 glass. The colour of the wallpaper is not known, and the icon can move,
 so the glass keeps every logo readable and the sign has a white ring.
 

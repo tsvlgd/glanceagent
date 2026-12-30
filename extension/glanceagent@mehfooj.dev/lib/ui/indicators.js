@@ -11,7 +11,7 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {markFor, markedSession, motionFor} from '../core/attention.js';
-import {desktopLogoFor, squareFor} from '../core/barsize.js';
+import {sizesFor, squareFor} from '../core/barsize.js';
 import {State, STATE_LABEL} from '../core/model.js';
 import {cornerOf, isParked, placeOf, release} from '../core/roaming.js';
 import {fitInside, monitorAt} from '../core/screens.js';
@@ -316,10 +316,11 @@ class ProviderTile {
 export class EdgeIndicators {
     // onTileClicked(provider, tile); onMoved(provider, x, y); onDragStart();
     // onReleased(provider) when a double click frees a parked tile;
-    // onLayoutChanged() after any tile moves (desktop cover must be rechecked).
-    constructor(extensionDir, {onTileClicked, onMoved, onDragStart, onReleased, onLayoutChanged}) {
+    // onLayoutChanged() after any tile moves (desktop cover must be rechecked);
+    // onLimit(size) with the largest logo that fits the bar.
+    constructor(extensionDir, {onTileClicked, onMoved, onDragStart, onReleased, onLayoutChanged, onLimit}) {
         this._dir = extensionDir;
-        this._cb = {onTileClicked, onMoved, onDragStart, onReleased, onLayoutChanged};
+        this._cb = {onTileClicked, onMoved, onDragStart, onReleased, onLayoutChanged, onLimit};
         this._tiles = new Map();
         this._press = null;
         this._lastPress = null;
@@ -334,7 +335,7 @@ export class EdgeIndicators {
         };
         this._logo = this._square = 0;
         this._laterId = 0;
-        // Without a size in the settings, the logo is as large as in the top bar.
+        // The logo is as large as in the top bar.
         this._barId = Main.panel.connect('notify::height', () => this._soon());
         this._scaleId = themeContext().connect('notify::scale-factor', () => this._soon());
         this._monitorsId = Main.layoutManager.connect('monitors-changed', () => this.relayout());
@@ -351,7 +352,11 @@ export class EdgeIndicators {
 
     _syncSize() {
         const {scale_factor: scale} = themeContext();
-        this._logo = desktopLogoFor(Main.panel.height / scale, this._config.size);
+        const bar = Main.panel.height / scale;
+        // The same as in the top bar, always.
+        this._logo = sizesFor(bar, this._config.size).logo;
+        if (bar)
+            this._cb.onLimit(sizesFor(bar).logo);
         this._square = squareFor(this._logo) * scale;
         for (const t of this._tiles.values())
             t.setSize(this._logo, this._square);

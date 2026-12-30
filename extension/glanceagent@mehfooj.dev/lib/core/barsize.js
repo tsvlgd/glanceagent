@@ -6,8 +6,8 @@
 // right corner and reaches out to the right, the state dot in its lower right
 // corner, which every logo leaves free. The number of sessions stands behind both.
 //
-// The user can choose the size of the logo, one number for the top bar and the
-// desktop. The bar shows it up to what fits, the desktop as it is.
+// The user can choose the size of the logo. It is always the same in the top bar
+// and on the desktop: a number that does not fit the bar is limited in both.
 
 const SMALLEST = 10;
 const SMALLEST_CHOICE = 16;
@@ -33,8 +33,17 @@ export function sizesFor(barHeight, size = 0) {
 
 const chosen = size => (size > 0 ? Math.max(SMALLEST_CHOICE, size) : 0);
 
-// The logo on the desktop: the size the user chose, or the one that fits the bar.
-export const desktopLogoFor = (barHeight, size = 0) => chosen(size) || sizesFor(barHeight).logo;
+// What to tell a person about the size asked for, or '' when it is used as it is.
+// limit: the largest that fits the bar, 0 when not known. scripts/config.py says the same.
+export function sizeNote(asked, limit) {
+    if (limit && asked > limit)
+        return `${asked} asked, ${limit} used: that is the largest that fits your top bar.`;
+    if (asked > 0 && asked < SMALLEST_CHOICE)
+        return `${asked} asked, ${SMALLEST_CHOICE} used: that is the smallest.`;
+    return '';
+}
+
+export const sizeRange = limit => (limit ? `0 to ${limit} on this computer` : '');
 
 // The sign on a logo of this size, and how far it reaches out of its corner.
 export const signFor = logo => 2 * Math.round(logo * 0.305);

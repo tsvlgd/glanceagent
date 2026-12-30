@@ -31,6 +31,8 @@ SHORT = {
     "notify-done": "notify-completed", "notify-error": "notify-error",
 }
 RENAMED = {"icon-size": "logo-size"}  # still in the schema, only to carry its value over
+LIMIT = "size-limit"  # the extension writes here what fits the top bar
+SMALLEST = 16
 # Saved when an icon is dropped. They can be read and reset, but are not for the list.
 PLACES = ("tile-positions", "panel-placement")
 ON, OFF = ("on", "true", "yes"), ("off", "false", "no")
@@ -115,7 +117,7 @@ def load(folder):
         root = ET.parse(os.path.join(folder, f"{SCHEMA}.gschema.xml")).getroot()
     except (OSError, ET.ParseError) as e:
         raise Failed(f"Cannot read the settings of the extension: {e}. Run: {COMMAND} install") from None
-    found = {s.key: s for s in map(Setting, root.iter("key")) if s.key not in RENAMED}
+    found = {s.key: s for s in map(Setting, root.iter("key")) if s.key not in RENAMED and s.key != LIMIT}
     first = [key for key in SHORT.values() if key in found]
     return {key: found[key] for key in [*first, *(k for k in found if k not in first)]}
 
@@ -130,6 +132,19 @@ def gsettings(folder, *args):
     if r.returncode:
         raise Failed(r.stderr.strip() or "gsettings failed.")
     return r.stdout.strip()
+
+
+def size_note(asked, limit):
+    """The same words as sizeNote() in lib/core/barsize.js."""
+    if limit and asked > limit:
+        return f"{asked} asked, {limit} used: that is the largest that fits your top bar."
+    if 0 < asked < SMALLEST:
+        return f"{asked} asked, {SMALLEST} used: that is the smallest."
+    return ""
+
+
+def note(folder, setting, value):
+    return size_note(int(value), int(gsettings(folder, "get", SCHEMA, LIMIT))) if setting.key == "logo-size" else ""
 
 
 def find(settings, name):
@@ -150,8 +165,14 @@ def show_all(folder, settings):
     print(f"Change one: {COMMAND} config set <name> <value>. It shows at once.\n")
     for s in listed(settings):
         also = f", also called {s.key}" if s.name != s.key else ""
-        print(f"{s.name} = {s.show(gsettings(folder, 'get', SCHEMA, s.key))}   ({s.allowed}{also})")
+        value, allowed = s.show(gsettings(folder, "get", SCHEMA, s.key)), s.allowed
+        if s.key == "logo-size":
+            limit = int(gsettings(folder, "get", SCHEMA, LIMIT))
+            allowed = f"0 to {limit} on this computer" if limit else allowed
+        print(f"{s.name} = {value}   ({allowed}{also})")
         print(f"    {s.title}. {s.about}")
+        if note(folder, s, value):
+            print(f"    {note(folder, s, value)}")
     print("\nIcons you moved go back with: "
           f"{COMMAND} config reset {PLACES[0]} (desktop), {COMMAND} config reset {PLACES[1]} (top bar)")
 
@@ -187,6 +208,8 @@ def config(args):
     if action == "set" and now != setting.show(value):
         raise Failed(f"{setting.name} could not be saved. Run this in a terminal on your GNOME desktop.")
     print(f"{setting.name} = {now}")
+    if note(folder, setting, now):
+        print(note(folder, setting, now))
 
 
 def open_window(args):

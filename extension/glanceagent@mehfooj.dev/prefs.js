@@ -7,6 +7,7 @@ import Gtk from 'gi://Gtk';
 import Gio from 'gi://Gio';
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
+import {sizeNote, sizeRange} from './lib/core/barsize.js';
 import {PAGES} from './lib/core/settingslist.js';
 
 const BIND = Gio.SettingsBindFlags.DEFAULT;
@@ -32,6 +33,23 @@ function choiceRow(settings, key, texts, choices, window) {
     return row;
 }
 
+// Under the size: what fits the top bar of this computer, and what is used when
+// the number does not. The row takes larger numbers, so that opening the window
+// never changes a size that was chosen for a higher bar.
+function explainSize(settings, row, about, window) {
+    const sync = () => {
+        const limit = settings.get_int('size-limit');
+        const range = sizeRange(limit);
+        row.subtitle = [about, range && `${range}.`, sizeNote(settings.get_int('logo-size'), limit)].filter(Boolean).join('\n');
+    };
+    sync();
+    const ids = ['logo-size', 'size-limit'].map(key => settings.connect(`changed::${key}`, sync));
+    window.connect('close-request', () => {
+        ids.forEach(id => settings.disconnect(id));
+        return false;
+    });
+}
+
 function rowFor(settings, name, group, window) {
     const key = settings.settings_schema.get_key(name);
     const texts = {title: key.get_summary(), subtitle: key.get_description()};
@@ -48,6 +66,8 @@ function rowFor(settings, name, group, window) {
         const [lower, upper] = limits.deepUnpack();
         row = new Adw.SpinRow({...texts, adjustment: new Gtk.Adjustment({lower, upper, step_increment: 1, page_increment: 10})});
         property = 'value';
+        if (name === 'logo-size')
+            explainSize(settings, row, texts.subtitle, window);
         break;
     }
     default:

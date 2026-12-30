@@ -5,8 +5,9 @@
 * `glanceagent config` shows and changes every setting from the terminal, at once
   and without logging out. Your coding agent can use it too. `glanceagent settings`
   opens the settings window, which has the same settings in the same words.
-* One size for the icons in the top bar and on the desktop. If you had chosen a size
-  for the desktop, it now counts for both. The top bar never gets higher.
+* You can choose the size of the icons in the top bar. It is always the same on the
+  desktop. What does not fit the top bar is limited in both places. A size you had
+  chosen for the desktop now counts for both.
 
 ## 0.2.0 (30 December 2026, first beta)
 

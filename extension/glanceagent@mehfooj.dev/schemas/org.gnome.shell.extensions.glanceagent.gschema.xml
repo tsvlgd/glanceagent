@@ -32,7 +32,12 @@
       <range min="0" max="64"/>
       <default>0</default>
       <summary>Icon size</summary>
-      <description>In the top bar and on the desktop, in pixels. 0 fits the top bar, and the smallest is 16. The bar never gets higher: a larger icon shows on the desktop only.</description>
+      <description>In pixels, always the same in the top bar and on the desktop. 0 fits the top bar, and the smallest is 16.</description>
+    </key>
+    <key name="size-limit" type="i">
+      <default>0</default>
+      <summary>Largest icon size</summary>
+      <description>The largest logo-size that fits the top bar. Written by the extension, 0 when not known.</description>
     </key>
     <key name="spacing" type="i">
       <range min="0" max="40"/>
