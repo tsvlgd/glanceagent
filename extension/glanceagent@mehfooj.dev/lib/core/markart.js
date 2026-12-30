@@ -70,3 +70,11 @@ export function logoWithGap(logo, mark, {size, x, y}) {
     return svg('0 0 24 24', `<defs><mask id="gap" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><rect width="24" height="24" fill="#fff"/>` +
         `<g transform="scale(${unit}) translate(${x} ${y})">${draw(SIGNS[mark].shape, '#000', 2)}</g></mask></defs><g mask="url(#gap)">${inner}</g>`);
 }
+
+// The logo on a light rounded plate, for a notification: its colour differs
+// between themes and is not known here. The faint edge shows on a white one.
+export function logoOnPlate(logo) {
+    const inner = logo.slice(logo.indexOf('<svg'));
+    return svg('0 0 48 48', '<rect x="0.5" y="0.5" width="47" height="47" rx="11" fill="#FFFFFF" stroke="#000000" stroke-opacity="0.15"/>' +
+        `<svg x="8" y="8" width="32" height="32" viewBox="0 0 24 24">${inner}</svg>`);
+}

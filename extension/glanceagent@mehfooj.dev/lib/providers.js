@@ -1,5 +1,6 @@
 // Provider registry: one entry per agent. A new agent needs an adapter plus an entry here.
 
+import {logoOnPlate} from './core/markart.js';
 import {namesOnly} from './core/presence.js';
 
 // Claude Code titles its tab with a status glyph (a spinner while working, a
@@ -56,4 +57,11 @@ export function providerInfo(id) {
 export function tabScore(session, title, live) {
     const others = live.filter(o => o.provider === session.provider && o.key !== session.key);
     return providerInfo(session.provider).tabTitleScore?.(session, title ?? '', others) ?? 0;
+}
+
+// The logo in a notification as SVG text, or null for an agent without one.
+// read(name): the text of a file in icons/.
+export function notificationLogo(provider, read) {
+    const {icon} = providerInfo(provider);
+    return icon ? logoOnPlate(read(icon)) : null;
 }

@@ -9,7 +9,7 @@ import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 
 import {NotifyKind} from './core/policy.js';
 import {formatDuration} from './core/model.js';
-import {providerInfo} from './providers.js';
+import {notificationLogo, providerInfo} from './providers.js';
 
 const MISMATCH = 'mismatch';
 // Never a session key: those start with the agent's id, which has no space.
@@ -26,6 +26,7 @@ export class Notifier {
         this._noticeSource = this._noticeAside = null;
         this._bySession = new Map();
         this._kinds = new Map();
+        this._icons = new Map();
     }
 
     _ensureSource() {
@@ -45,10 +46,19 @@ export class Notifier {
     }
 
     _icon(provider) {
-        const info = providerInfo(provider);
-        if (!info.icon)
-            return new Gio.ThemedIcon({name: 'utilities-terminal-symbolic'});
-        return Gio.FileIcon.new(this._dir.get_child('icons').get_child(info.icon));
+        if (!this._icons.has(provider)) {
+            let svg = null;
+            try {
+                svg = notificationLogo(provider, name => new TextDecoder().decode(
+                    this._dir.get_child('icons').get_child(name).load_contents(null)[1]));
+            } catch (e) {
+                console.warn(`GlanceAgent: cannot read the logo of ${provider}: ${e.message}`);
+            }
+            this._icons.set(provider, svg
+                ? Gio.BytesIcon.new(new GLib.Bytes(new TextEncoder().encode(svg)))
+                : new Gio.ThemedIcon({name: 'utilities-terminal-symbolic'}));
+        }
+        return this._icons.get(provider);
     }
 
     _waitingText(session) {
