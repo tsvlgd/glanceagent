@@ -540,6 +540,7 @@ check("T the tab with the cut title is in front: no notification", notes(state()
 emit_cut(OU, "prompt", title=ALIKE, detail="x"); wait_state(OU, "working")
 emit_cut(OT, "permission", title=LONG, detail="Approve: shell date", request="r1"); wait_state(OT, "waiting")
 check("T two sessions fit the cut title: notifies", notes(state()) == base + 1, state()["notifications"])
+check("T its logo is on a light plate", [d for src in state()["notifications"] for d in src["drawn"]][-1:] == [True], state()["notifications"])
 for s in (OT, OU):
     emit_cut(s, "session_end", reason="other")
 focus("notes.txt")

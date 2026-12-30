@@ -9,6 +9,7 @@
   Dismiss, also when the window of the agent is already in front. A result or an error shows its sign
   there for about 10 seconds, without a hop or a notification.
 * The OpenCode logo can be seen on a dark top bar.
+* The logo in a notification sits on a light plate, so it can be seen in dark themes too.
 * Approvals and questions also show over fullscreen windows and while Do Not
   Disturb is on. You can switch that off in the settings.
 * The card says what is waiting for you, not just that something is. It opens on

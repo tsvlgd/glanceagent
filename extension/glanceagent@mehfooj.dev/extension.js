@@ -1,6 +1,7 @@
 // GlanceAgent: extension entry point. Wires the spool watcher,
 // session store, liveness sweep, indicators, preview card and notifier.
 
+import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -273,7 +274,9 @@ export default class AiActivityMonitorExtension extends Extension {
                 // 2: fully shown (messageTray.js State.SHOWN).
                 banner: Main.messageTray._notificationState === 2 ? Main.messageTray._notification?.title ?? null : null,
                 notifications: Main.messageTray.getSources().map(src => ({title: src.title, count: src.notifications.length,
-                    items: src.notifications.map(n => n.title), bodies: src.notifications.map(n => n.body)})),
+                    items: src.notifications.map(n => n.title), bodies: src.notifications.map(n => n.body),
+                    // The logo as drawn here, on its plate, and not the plain file.
+                    drawn: src.notifications.map(n => n.gicon instanceof Gio.BytesIcon)})),
             }),
         };
     }

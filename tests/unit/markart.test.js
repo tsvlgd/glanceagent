@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import {readFileSync, readdirSync} from 'node:fs';
 
 import {checkSvg, logoWithGap, ringedSignSvg, signSvg} from '../../extension/glanceagent@mehfooj.dev/lib/core/markart.js';
+import {PROVIDERS, notificationLogo} from '../../extension/glanceagent@mehfooj.dev/lib/providers.js';
 
 const EXT = new URL('../../extension/glanceagent@mehfooj.dev/', import.meta.url);
 const BARS = {light: [244, 245, 248], dark: [19, 19, 19]};
@@ -48,4 +49,17 @@ test('the gap is cut out of every logo, which stays whole otherwise', () => {
             assert.equal(svg.match(/<svg/g).length, svg.match(/<\/svg>/g).length);
         }
     }
+});
+
+test('in a notification every logo stands out on its plate, whatever the theme', () => {
+    for (const [id, {icon}] of Object.entries(PROVIDERS)) {
+        const read = name => readFileSync(new URL(`icons/${name}`, EXT), 'utf8');
+        const logo = read(icon), svg = notificationLogo(id, read);
+        assert.ok(svg.includes(logo.match(/ d="[^"]+"/)[0]), icon);
+        assert.equal(svg.match(/<svg/g).length, svg.match(/<\/svg>/g).length);
+        const plate = rgb(svg.match(/<rect[^>]* fill="(#[0-9A-F]{6})"/)[1]);
+        for (const colour of colours(logo))
+            assert.ok(contrast(colour, plate) >= 3, icon);
+    }
+    assert.equal(notificationLogo('some-other-tool', assert.fail), null);
 });
