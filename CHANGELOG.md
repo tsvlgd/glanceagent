@@ -1,6 +1,6 @@
 # Changes
 
-## 0.2.0 (unreleased)
+## 0.2.0 (30 December 2026, first beta)
 
 * An icon keeps hopping while an agent waits for your approval or an answer.
 * The icon opens into a coloured capsule that shows what the agent needs: a
