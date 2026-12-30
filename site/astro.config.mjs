@@ -6,6 +6,7 @@ import {site} from './site.config.mjs';
 // The demo island imports the extension's pure core (lib/core) directly, so
 // the demo runs the real reducer, store, notification policy and roaming.
 const core = fileURLToPath(new URL('../extension/glanceagent@mehfooj.dev/lib/core', import.meta.url));
+const icons = fileURLToPath(new URL('../extension/glanceagent@mehfooj.dev/icons', import.meta.url));
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 
 export default defineConfig({
@@ -15,7 +16,7 @@ export default defineConfig({
   trailingSlash: 'ignore',
   integrations: [react()],
   vite: {
-    resolve: {alias: {'@glance-core': core}},
+    resolve: {alias: {'@glance-core': core, '@glance-icons': icons}},
     server: {fs: {allow: [repoRoot]}},
   },
 });

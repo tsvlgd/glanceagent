@@ -1,19 +1,19 @@
 // Three of the four feature cards, each one Stage scene that tells one thing.
-// The product's own parts (top bar, icons, tiles, preview card, banner) are
-// drawn as the extension draws them; their sizes and sayings come from
-// lib/ui and lib/notifier, mirrored in demo/engine.js.
+// The product's own parts (top bar, icons, preview card) are
+// drawn as the extension draws them: the icons by icons/icons.tsx, the
+// sayings as mirrored in demo/engine.js.
 import {useEffect, useLayoutEffect, useRef, useState, type ReactNode} from 'react';
 // Parts imported one by one: the kit's index would also pull in phone and
 // message styles this page never uses.
 import {Stage} from '../stageshow/stage';
 import {Bar} from '../stageshow/window';
 import type {Act} from '../stageshow/act';
-import {CHECK_IMAGE, SAYINGS, signImage} from '../demo/engine.js';
+import {BarIcon, DesktopIcon, type Mark, type Move} from '../icons/icons';
+import {SAYINGS} from '../demo/engine.js';
 import './features.css';
 
 type Agent = 'claude' | 'opencode';
 type St = 'working' | 'waiting' | 'completed' | 'error' | 'idle';
-const NAME: Record<Agent, string> = {claude: 'Claude Code', opencode: 'OpenCode'};
 
 const W = 512;
 const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
@@ -46,21 +46,16 @@ function Tray() {
   );
 }
 
-// The sign for each state, as the extension draws it. Without one the dot shows.
-const MARK: Partial<Record<St, string>> = {waiting: 'approval', error: 'error', completed: 'done'};
+// The sign and the motion for each state. Without a sign the dot shows.
+const MARK: Record<St, Mark> = {working: null, waiting: 'approval', error: 'error', completed: 'done', idle: null};
+const MOVE: Record<St, Move> = {working: 'work', waiting: 'ask', error: 'attention', completed: 'attention', idle: 'none'};
+const PROVIDER: Record<Agent, string> = {claude: 'claude-code', opencode: 'opencode'};
 
-/** A panel icon: the agent's logo with its dot or sign, moving as the extension moves it. */
-function PanelIcon({agent, st, base, open, target}: {agent: Agent; st: St; base: string; open?: boolean; target?: string}) {
-  const mark = MARK[st];
-  const move = st === 'working' ? 'work' : st === 'waiting' || st === 'completed' || st === 'error' ? 'hop' : 'none';
+/** An icon in the top bar. */
+function PanelIcon({agent, st, target}: {agent: Agent; st: St; target?: string}) {
   return (
-    <span className={`fx-pi is-${st}`} data-open={open || undefined} data-target={target}>
-      <span className={`fx-m fx-m-${move}`} key={st}>
-        <img src={`${base}logos/${agent === 'claude' ? 'claude-code' : 'opencode'}.svg`} alt="" width="18" height="18" />
-        {mark && mark !== 'done' && <img className="fx-sign" src={signImage(mark)} alt="" />}
-      </span>
-      {mark === 'done' && <img className="fx-check" src={CHECK_IMAGE} alt="" />}
-      {!mark && <i className="fx-dot" />}
+    <span className={`fx-pi is-${st}`} data-target={target}>
+      <BarIcon provider={PROVIDER[agent]} mark={MARK[st]} move={MOVE[st]} />
     </span>
   );
 }
@@ -82,7 +77,7 @@ function Bubble({show, children, className}: {show: boolean; children: ReactNode
 }
 
 // ---------- 1. Every agent, at a glance ----------
-// Close-up of the top bar's right end at 1.5x: two agents move through their
+// Close-up of the top bar's right end: two agents move through their
 // states on their own. One saying at a time, under the icon that said it.
 
 type GlanceS = {claude: St; opencode: St; say: Agent | null; textC: string; textO: string};
@@ -110,7 +105,7 @@ async function glanceScript(a: Act<GlanceS>) {
   await a.wait(700);
 }
 
-export function GlanceScene({base = '/'}: {base?: string}) {
+export function GlanceScene() {
   return (
     <Fit>{(width, compact) => (
     <Stage width={width} height={236} compact={{...compact, height: 236}} initial={glanceStart}
@@ -121,11 +116,11 @@ export function GlanceScene({base = '/'}: {base?: string}) {
             <span className="fx-ws" aria-hidden="true"><i /><i /><i /></span>
             <span className="fx-bar-right">
               <span className="fx-anchor">
-                <PanelIcon agent="claude" st={s.claude} base={base} />
+                <PanelIcon agent="claude" st={s.claude} />
                 <Bubble show={s.say === 'claude'}>{s.textC}</Bubble>
               </span>
               <span className="fx-anchor">
-                <PanelIcon agent="opencode" st={s.opencode} base={base} />
+                <PanelIcon agent="opencode" st={s.opencode} />
                 <Bubble show={s.say === 'opencode'}>{s.textO}</Bubble>
               </span>
               <Tray />
@@ -153,8 +148,8 @@ export function QuestionScene({base = '/'}: {base?: string}) {
           <div className="fx-bar">
             <span className="fx-ws" aria-hidden="true"><i /><i /><i /></span>
             <span className="fx-bar-right">
-              <PanelIcon agent="claude" st="waiting" base={base} open target="q-icon" />
-              <PanelIcon agent="opencode" st="working" base={base} />
+              <PanelIcon agent="claude" st="waiting" target="q-icon" />
+              <PanelIcon agent="opencode" st="working" />
               <Tray />
             </span>
           </div>
@@ -162,7 +157,7 @@ export function QuestionScene({base = '/'}: {base?: string}) {
           <span className="fx-notch" aria-hidden="true" />
           <div className="fx-card">
             <div className="fx-card-head">
-              <span className="fx-card-tile"><img src={`${base}logos/claude-code.svg`} alt="" width="22" height="22" /></span>
+              <img src={`${base}logos/claude-code.svg`} alt="" width="28" height="28" />
               <span className="fx-card-title"><b>Claude Code</b><small>auth-service</small></span>
               <span className="fx-chip is-waiting">Waiting</span>
             </div>
@@ -203,7 +198,7 @@ async function tileScript(a: Act<TileS>) {
   await a.drag({x: park.x + DESK_TL.x + off.x, y: park.y + DESK_TL.y + off.y}, (at) => a.put({claude: {x: at.x - off.x - DESK_TL.x, y: at.y - off.y - DESK_TL.y}}));
   await a.set({parked: true, slow: true});
   await a.move({x: 380, y: 60});
-  await a.set({opencode: {x: 110, y: 120}});
+  await a.set({opencode: {x: 48, y: 96}});
   await a.wait(900);
   await a.set({claudeSt: 'completed', say: true});
   await a.wait(2400);
@@ -216,30 +211,24 @@ async function tileScript(a: Act<TileS>) {
   await a.wait(2200);
 }
 
-export function TileScene({base = '/'}: {base?: string}) {
+export function TileScene() {
   return (
     <Fit>{(width, compact) => (
     <Stage width={width} height={236} compact={{...compact, height: 236}} initial={tileStart}
       poster={{...tileStart, claude: {x: 150, y: 152}, opencode: {x: 60, y: 90}, parked: true, claudeSt: 'completed', say: true}}
       script={tileScript} cursor={{at: {x: 380, y: 60}, style: 'arrow'}} className="fx fx-tiles">
-      {(s, _rect, layout) => (
+      {(s) => (
         <div className="fx-desk fx-desk-tl">
           <div className="fx-bar">
             <span className="fx-ws" aria-hidden="true"><i /><i /><i /></span>
           </div>
-          <TermFiller style={{left: layout === 'compact' ? 226 : 296, top: 58, width: 320, height: 240}} lines={[58, 70, 44]} />
           <span className={`fx-tile is-${s.claudeSt}`} data-target="tile-claude" data-cursor="open" data-slow={s.slow || undefined}
             style={{transform: `translate(${s.claude.x}px, ${s.claude.y}px)`}}>
-            <span className={`fx-m fx-m-${s.claudeSt === 'working' ? 'work' : 'hop'}`} key={s.claudeSt}>
-              <span className="fx-tile-face"><img src={`${base}logos/claude-code.svg`} alt="" width="24" height="24" />
-                {s.claudeSt === 'completed' && <img className="fx-sign" src={signImage('done')} alt="" />}</span>
-            </span>
-            {s.claudeSt !== 'completed' && <i className="fx-dot" />}
+            <DesktopIcon provider="claude-code" mark={MARK[s.claudeSt]} move={MOVE[s.claudeSt]} />
             <Bubble show={s.say} className="fx-bubble-tile">{SAYINGS.completed}</Bubble>
           </span>
           <span className="fx-tile is-working" data-slow style={{transform: `translate(${s.opencode.x}px, ${s.opencode.y}px)`}}>
-            <span className="fx-m fx-m-work"><span className="fx-tile-face"><img src={`${base}logos/opencode.svg`} alt="" width="24" height="24" /></span></span>
-            <i className="fx-dot" />
+            <DesktopIcon provider="opencode" mark={null} move="work" />
           </span>
         </div>
       )}

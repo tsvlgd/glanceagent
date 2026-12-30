@@ -1,0 +1,26 @@
+---
+// Commands to copy, in the look of a terminal.
+interface Props { lines: string[]; label: string }
+const {lines, label} = Astro.props;
+// A long command may break after a slash or before the pipe, nowhere else.
+const parts = (line: string) => line.split(/(?<=[^/:]\/)(?=[^/])/);
+---
+<div class="command">
+  <pre><code>{lines.map((l) => (<span class="line"><span class="prompt" aria-hidden="true">$ </span>{parts(l).map((t, i) => (<Fragment>{i > 0 && <wbr />}{t.split(/(?=\| )/).map((x) => (<span class="part">{x}</span>))}</Fragment>))}</span>))}</code></pre>
+  <button class="copy" type="button" data-copy={lines.join('\n')} aria-label={label}>Copy</button>
+</div>
+
+<style>
+  .command { position: relative; min-width: 0; background: var(--log); color: var(--log-ink); border-radius: 14px; box-shadow: 0 10px 30px rgba(24, 30, 42, 0.18); }
+  .command pre { margin: 0; padding: 14px 84px 14px 16px; min-height: 56px; display: grid; align-items: center; white-space: pre-wrap; font-size: 0.75rem; line-height: 1.7; }
+  .command code { background: none; padding: 0; font-size: inherit; }
+  /* A command that wraps goes on under its own start, not under the prompt. */
+  .line { display: block; padding-left: 2ch; text-indent: -2ch; }
+  .command code { min-width: 0; }
+  .part:last-child:not(:first-child) { white-space: nowrap; }
+  .prompt { color: #8b94a3; user-select: none; }
+  .copy { position: absolute; bottom: 8px; right: 8px; min-width: 64px; min-height: 40px; padding: 9px 12px; font: 600 0.8125rem/1 var(--sans); color: #e6e9ef; background: #3a404b; border: 0; border-radius: 9px; cursor: pointer; transition: background-color 120ms ease; }
+  .copy:hover { background: #4a515e; }
+  .copy:active { transform: scale(0.97); }
+  @media (pointer: coarse) { .copy { min-height: 44px; bottom: 6px; } }
+</style>

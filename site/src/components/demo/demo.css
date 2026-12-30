@@ -1,66 +1,36 @@
-/* Demo island. Sizes follow the extension: 34px top bar, 18px panel glyphs
-   with a 4px dot, 44px tiles with a 13px radius, 20px card radius. They are
+/* Demo island. Sizes follow the extension: 40px top bar with 28px logos
+   (icons.css), 54px desktop icons, 20px card radius. They are
    written in rem (16px each), so a larger text size grows the whole desktop
    instead of pushing words out of their boxes. */
 
-.ga { --win: #f6f6f7; --term: #23272f; }
+.ga { --win: #f6f6f7; --term: #23272f; --icon-unit: 0.0625rem; }
 .ga .dot { display: inline-block; width: 0.375rem; height: 0.375rem; border-radius: 50%; background: var(--idle); flex: none; }
 .ga .is-idle { --st: var(--idle); } .ga .is-working { --st: var(--working); } .ga .is-waiting { --st: var(--waiting); }
 .ga .is-completed { --st: var(--completed); } .ga .is-error { --st: var(--error); }
 .ga [class*="is-"] > .dot, .ga [class*="is-"] .dot { background: var(--st, var(--idle)); }
 
 /* Top bar */
-.ga-bar { position: absolute; inset: 0 0 auto; height: 2.125rem; z-index: 5; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 0 0.625rem; background: rgba(247, 248, 251, 0.9); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); font-weight: 650; font-size: 0.8125rem; color: #20242c; }
+.ga-bar { position: absolute; inset: 0 0 auto; height: 2.5rem; z-index: 5; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 0 0.625rem; background: rgba(247, 248, 251, 0.9); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); font-weight: 650; font-size: 0.8125rem; color: #20242c; }
 .ga-ws { display: inline-flex; gap: 0.3125rem; align-items: center; padding: 0.375rem 0.625rem; border-radius: 99px; }
 .ga-ws i { width: 0.375rem; height: 0.375rem; border-radius: 0.1875rem; background: #2b303b; opacity: 0.45; }
 .ga-ws i:first-child { width: 1.375rem; opacity: 1; }
 .ga-clock { font-variant-numeric: tabular-nums; }
 .ga-bar-right { justify-self: end; display: flex; align-items: center; gap: 2px; }
-.ga-pi { position: relative; display: grid; place-items: center; width: 2.25rem; height: 1.875rem; border: 0; border-radius: 0.5625rem; background: none; cursor: pointer; padding: 0; }
-.ga-pi:hover, .ga-pi.is-open { background: rgba(43, 48, 59, 0.1); }
-.ga-pi img { width: 1.125rem; height: 1.125rem; display: block; }
-.ga-pi > .dot { position: absolute; bottom: 1px; left: 50%; width: 0.25rem; height: 0.25rem; margin-left: -2px; }
-/* Marks, as in lib/ui/mark.js: a sign on the corner, a pill for a result. */
-.ga-m, .ga-tile-face { position: relative; }
-.ga-pi img.ga-sign { position: absolute; top: -0.25rem; right: -0.3125rem; width: 1.125rem; height: 1.125rem; }
-.ga-tile-face img.ga-sign { position: absolute; top: -0.375rem; right: -0.375rem; width: 1.5rem; height: 1.5rem; }
-.ga-pi.is-done { display: inline-flex; align-items: center; justify-content: center; gap: 0.3125rem; width: 3.375rem; height: 1.625rem; border-radius: 0.8125rem; background: #DCF1E5; box-shadow: inset 0 0 0 1px #1F8A4C; }
-.ga-pi img.ga-check { width: 0.75rem; height: 0.75rem; }
+.ga-pi { position: relative; display: block; height: 2.5rem; border: 0; background: none; cursor: pointer; padding: 0 0.375rem; color: inherit; }
+.ga-pi::before { content: ""; position: absolute; inset: 0.125rem 0; border-radius: 0.5625rem; }
+.ga-pi:not(.is-marked):hover::before, .ga-pi.is-open::before { background: rgba(43, 48, 59, 0.1); }
 .ga-tray { display: flex; gap: 0.625rem; margin-left: 0.625rem; padding: 0 0.375rem; }
 .ga-tray svg { width: 0.9375rem; height: 0.9375rem; fill: #2b303b; }
 
-/* Motion, mirrored from lib/ui/motion.js */
-.ga-m { display: inline-grid; place-items: center; }
-.ga-m-work { animation: ga-work 960ms step-end infinite; }
-.ga-m-attention { animation: ga-hop 750ms linear 4; }
-.ga-m-ask { animation: ga-hop 750ms linear infinite; }
-@keyframes ga-work {
-  0%, 100% { transform: translateY(0); }
-  16.67%, 83.33% { transform: translateY(calc(var(--amp) / -3)); }
-  33.33%, 66.67% { transform: translateY(calc(var(--amp) / -1.5)); }
-  50% { transform: translateY(calc(-1 * var(--amp))); }
-}
-@keyframes ga-hop {
-  0% { transform: translateY(0); animation-timing-function: ease-out; }
-  22.6% { transform: translateY(calc(-1 * var(--amp) - 2px)); animation-timing-function: ease-in; }
-  50% { transform: translateY(0); animation-timing-function: ease-out; }
-  60% { transform: translateY(-2px); animation-timing-function: ease-in; }
-  70% { transform: translateY(0); animation-timing-function: ease-out; }
-  77% { transform: translateY(-0.6px); animation-timing-function: ease-in; }
-  84%, 100% { transform: translateY(0); }
-}
-
 .ga-bubble { position: absolute; z-index: 6; background: #fff; color: #2b303b; border-radius: 0.75rem; padding: 0.3125rem 0.6875rem; font-weight: 700; font-size: 0.8125rem; white-space: nowrap; box-shadow: 0 3px 10px rgba(20, 24, 32, 0.18); pointer-events: none; animation: ga-pop 160ms ease-out; }
-.ga-bubble-bar { top: 2.25rem; left: 50%; transform: translateX(-50%); }
-.ga-bubble-tile { bottom: 3.25rem; left: 1.375rem; transform: translateX(-50%); }
+.ga-bubble-bar { top: 2.75rem; left: 50%; transform: translateX(-50%); }
+.ga-bubble-tile { bottom: 3.875rem; left: 1.6875rem; transform: translateX(-50%); }
 @keyframes ga-pop { from { opacity: 0; margin-top: -4px; } to { opacity: 1; margin-top: 0; } }
 
-/* Desktop tiles: on the desktop layer, under the window. */
-.ga-tile { position: absolute; z-index: 1; display: flex; align-items: center; gap: 0.5rem; border: 0; background: none; padding: 0; cursor: pointer; border-radius: 0.8125rem; }
+/* Desktop icons: on the desktop layer, under the window. */
+.ga-tile { position: absolute; z-index: 1; display: block; border: 0; background: none; padding: 0; cursor: pointer; border-radius: 0.8125rem; }
 .ga-tile { transition: opacity 160ms ease-out, visibility 160ms; }
 .ga-tile[data-covered] { opacity: 0; visibility: hidden; }
-.ga-tile-face { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 0.8125rem; background: rgba(247, 248, 251, 0.96); box-shadow: 0 3px 14px rgba(30, 36, 48, 0.18); }
-.ga-tile-face img { width: 1.5rem; height: 1.5rem; }
 
 /* Terminal window */
 .ga-win { position: absolute; z-index: 2; display: flex; flex-direction: column; overflow: hidden; border-radius: 0.75rem; background: var(--term); box-shadow: 0 18px 50px rgba(10, 14, 22, 0.32), 0 0 0 1px rgba(0, 0, 0, 0.12); }
@@ -99,7 +69,7 @@
 .ga-btn-primary:hover:not(:disabled) { background: #3a404d; }
 
 /* Notification banner */
-.ga-toast { position: absolute; z-index: 7; top: 2.625rem; left: 50%; transform: translateX(-50%); width: min(23.75rem, calc(100% - 1rem)); display: flex; gap: 0.75rem; align-items: center; padding: 0.75rem 0.875rem; border: 0; border-radius: 1rem; text-align: left; background: rgba(246, 247, 250, 0.98); color: #262a33; box-shadow: 0 10px 30px rgba(24, 30, 42, 0.22); cursor: pointer; animation: ga-pop 180ms ease-out; font: inherit; }
+.ga-toast { position: absolute; z-index: 7; top: 3rem; left: 50%; transform: translateX(-50%); width: min(23.75rem, calc(100% - 1rem)); display: flex; gap: 0.75rem; align-items: center; padding: 0.75rem 0.875rem; border: 0; border-radius: 1rem; text-align: left; background: rgba(246, 247, 250, 0.98); color: #262a33; box-shadow: 0 10px 30px rgba(24, 30, 42, 0.22); cursor: pointer; animation: ga-pop 180ms ease-out; font: inherit; }
 .ga-toast-icon { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 0.625rem; background: #fff; flex: none; }
 .ga-toast b { display: block; font-size: 0.875rem; }
 .ga-toast small { display: block; font-size: 0.8125rem; color: #5f6672; }
@@ -108,7 +78,7 @@
 .ga-card { position: absolute; z-index: 8; width: min(21.25rem, calc(100% - 1rem)); padding: 1rem; border-radius: 1.25rem; background: rgba(246, 247, 250, 0.98); color: #262a33; border: 1px solid rgba(24, 30, 42, 0.07); box-shadow: 0 8px 28px rgba(24, 30, 42, 0.26); animation: ga-pop 160ms ease-out; }
 .ga-notch { position: absolute; top: -0.4375rem; width: 0.875rem; height: 0.875rem; background: rgba(246, 247, 250, 0.98); border-left: 1px solid rgba(24, 30, 42, 0.07); border-top: 1px solid rgba(24, 30, 42, 0.07); transform: rotate(45deg); border-top-left-radius: 0.1875rem; }
 .ga-card-head { display: flex; align-items: center; gap: 0.625rem; }
-.ga-card-tile { display: grid; place-items: center; width: 2.375rem; height: 2.375rem; border-radius: 0.6875rem; background: #fff; flex: none; }
+.ga-card-logo { flex: none; width: 1.75rem; height: 1.75rem; }
 .ga-card-title { min-width: 0; }
 .ga-card-title b { display: block; font-size: 1rem; color: #20242c; }
 .ga-card-title b, .ga-card-title small { white-space: nowrap; }
@@ -138,6 +108,6 @@
 .ga-row-actions { display: flex; flex-wrap: wrap; gap: 0.375rem; }
 
 @media (prefers-reduced-motion: reduce) {
-  .ga-m-work, .ga-m-attention, .ga-m-ask, .ga-bubble, .ga-card, .ga-toast { animation: none !important; }
+  .ga-bubble, .ga-card, .ga-toast { animation: none !important; }
   .ga-tile { transition: none; }
 }
