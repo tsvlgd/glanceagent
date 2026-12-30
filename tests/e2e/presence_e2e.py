@@ -481,6 +481,7 @@ def every_state():
 
 focus("notes.txt")
 ctl("set", "animate-working", "false")  # a beat changes the size
+ctl("set", "show-on", "'always'")  # a covered icon on the desktop gets no layout
 for colour, height, logo, sign, scale in (("#f4f5f8", 40, 36, 22, 1), ("#131313", 40, 36, 22, 1), ("#f4f5f8", 48, 44, 26, 1),
                                           ("#131313", 32, 28, 18, 1), ("#f4f5f8", 24, 22, 14, 1), ("#131313", 32, 28, 18, 2)):
     ctl("scale", str(scale)); ctl("bar", colour, str(height)); time.sleep(0.5)
@@ -502,6 +503,7 @@ ctl("scale", "1"); ctl("bar", "#f4f5f8", "40"); time.sleep(0.5)
 ctl("set", "icon-size", "48")
 check("U the size in the settings: only on the desktop", wait_for(lambda st: tile(st)["parts"]["logo"]["w"] == 48 and panel(st)["parts"]["logo"]["w"] == 36, 4), [panel(state())["parts"], tile(state())["parts"]])
 ctl("set", "icon-size", "0")
+ctl("set", "show-on", "'desktop'")
 ctl("set", "animate-working", "true")
 
 # The motion can be seen at this size, and never leaves the bar.
