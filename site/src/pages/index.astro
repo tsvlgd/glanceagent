@@ -40,7 +40,7 @@ const noteLogo = {claude: image(logoOnPlate(claudeSvg)), opencode: image(logoOnP
 const now: [string, string, string][] = [
   ['Signs on the icon', 'A padlock for approval, a question mark for a question, an exclamation mark for an error.', 'M7 11h10a1.5 1.5 0 0 1 1.5 1.5v6A1.5 1.5 0 0 1 17 20H7a1.5 1.5 0 0 1-1.5-1.5v-6A1.5 1.5 0 0 1 7 11Zm1.5 0V7.5a3.5 3.5 0 0 1 7 0V11M12 14.5v2'],
   ['Done gets a check', 'It stays for three minutes, or until you look.', 'M8 7h8a5 5 0 0 1 0 10H8A5 5 0 0 1 8 7Zm1 5 2.2 2.2L15.5 10'],
-  ['Keeps hopping', 'Until you answer, look or dismiss it.', 'M3 20c1.5-8 3.5-12 6-12s4 5 5 12c1-5 2.3-7 3.7-7S20 16 21 20M9 4v.01'],
+  ['Keeps asking', 'Until you answer, look or dismiss it.', 'M3 20c1.5-8 3.5-12 6-12s4 5 5 12c1-5 2.3-7 3.7-7S20 16 21 20M9 4v.01'],
   ['Gets through', 'Shows over fullscreen apps and in Do\u00a0Not\u00a0Disturb.', 'M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15L6 16Zm4 5h4'],
   ['Cleans up', 'Old and closed sessions leave on their own.', 'M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v5m4-5v5'],
   ['Repairs itself', 'If an icon is ever drawn wrongly, the bar is put right.', 'M20 12a8 8 0 1 1-2.5-5.8M20 3.5V8h-4.5'],
@@ -126,7 +126,7 @@ const faq = [
         <article class="feat glass" data-item>
           <div class="feat-copy">
             <h3>Every agent, at a glance</h3>
-            <p>The icon moves while an agent works and hops when it needs you. A sign tells you why.</p>
+            <p>The icon moves while an agent works and pulses when it needs you. A sign on its corner tells you why.</p>
             <ul class="signs">
               {signs.map(([src, name]) => (<li><img src={src} alt="" width="20" height="20" />{name}</li>))}
             </ul>
@@ -158,7 +158,7 @@ const faq = [
         <article class="feat glass" data-item>
           <div class="feat-copy">
             <h3>They live on your desktop too</h3>
-            <p>Agents show up on your empty desktop as well. Let them roam, or drag one to park it.</p>
+            <p>Agents show up on your empty desktop as well. Let them float, or drop one in a corner to keep it there.</p>
           </div>
           <div class="feat-shot"><TileScene client:idle /></div>
         </article>

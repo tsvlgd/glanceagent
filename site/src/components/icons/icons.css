@@ -6,37 +6,36 @@
 .gi-desk { display: inline-flex; align-items: center; gap: calc(6 * var(--u)); }
 .gi-desk .dot, .gi-bar .dot { border-radius: 50%; background: var(--st, var(--idle)); }
 
-/* The capsule opens out of the logo in 160 ms, and the sign comes last. */
-.gi-bar { transition: width 160ms ease-out; }
-.gi-capsule, .gi-plate, .gi-logo { transition: left 160ms ease-out, top 160ms ease-out, width 160ms ease-out, height 160ms ease-out, opacity 80ms ease-out; }
-.gi-capsule, .gi-plate { border-radius: 99px; opacity: 0; }
-.gi-plate { background: #fff; }
-[data-open] > .gi-move > :is(.gi-capsule, .gi-plate) { opacity: 1; }
-[data-open] > .gi-dot { opacity: 0; }
-.gi-sign { animation: gi-show 160ms ease-out; }
-@keyframes gi-show { 0%, 40% { opacity: 0; } 100% { opacity: 1; } }
-
-/* Motion, mirrored from lib/ui/motion.js and lib/core/steps.js. */
-.gi-move { display: block; }
-.gi-work { animation: gi-work 960ms step-end infinite; }
-.gi-ask { animation: gi-hop 750ms linear infinite; }
-.gi-attention { animation: gi-hop 750ms linear 4; }
-@keyframes gi-work {
-  0%, 100% { transform: translateY(0); }
-  16.67%, 83.33% { transform: translateY(calc(var(--step) / -3)); }
-  33.33%, 66.67% { transform: translateY(calc(var(--step) / -1.5)); }
-  50% { transform: translateY(calc(-1 * var(--step))); }
+/* The square of glass of a desktop icon (.aimon-tile in the extension). */
+.gi-face {
+  border-radius: calc(14 * var(--u));
+  background: rgba(247, 248, 251, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  box-shadow: 0 calc(3 * var(--u)) calc(12 * var(--u)) rgba(30, 36, 48, 0.22);
+  box-sizing: border-box;
 }
-@keyframes gi-hop {
-  0% { transform: translateY(0); animation-timing-function: ease-out; }
-  22.6% { transform: translateY(calc(-1 * var(--hop))); animation-timing-function: ease-in; }
-  45% { transform: translateY(0); animation-timing-function: ease-out; }
-  56% { transform: translateY(calc(var(--hop) / -4)); animation-timing-function: ease-in; }
-  67% { transform: translateY(0); animation-timing-function: ease-out; }
-  73% { transform: translateY(calc(var(--hop) / -16)); animation-timing-function: ease-in; }
-  79%, 100% { transform: translateY(0); }
+
+.gi-sign { animation: gi-show 160ms ease-out; }
+@keyframes gi-show { 0% { opacity: 0; transform: scale(0.6); } 100% { opacity: 1; transform: none; } }
+
+/* Motion, mirrored from lib/core/steps.js: a step every 170 ms. Working tilts
+   the logo, asking makes the icon smaller and brings it back. */
+.gi-move { display: block; }
+.gi-work .gi-logo { animation: gi-tilt 1360ms step-end infinite; }
+.gi-ask { animation: gi-pulse 680ms step-end infinite; }
+.gi-attention { animation: gi-pulse 680ms step-end 4; }
+@keyframes gi-tilt {
+  0%, 50%, 100% { transform: rotate(0deg); }
+  12.5%, 37.5% { transform: rotate(6deg); }
+  25% { transform: rotate(12deg); }
+  62.5%, 87.5% { transform: rotate(-6deg); }
+  75% { transform: rotate(-12deg); }
+}
+@keyframes gi-pulse {
+  0%, 100% { transform: scale(1); }
+  25%, 75% { transform: scale(0.9); }
+  50% { transform: scale(0.8); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .gi-move, .gi-sign { animation: none; }
-  .gi-bar, .gi-capsule, .gi-plate, .gi-logo { transition: none; }
+  .gi-move, .gi-sign, .gi-work .gi-logo { animation: none; }
 }
