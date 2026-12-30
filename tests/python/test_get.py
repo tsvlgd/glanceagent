@@ -18,7 +18,7 @@ from tests.python.helpers import ROOT, UUID, FakeComputer, changed
 
 SCRIPT = os.path.join(ROOT, "scripts", "get.sh")
 REPO = "/tsvlgd/glanceagent/releases"
-INSTALLER = '#!/bin/bash\nprintf "%s\\n" "$@" > "$HOME/args"\ndirname "$0" > "$HOME/where"\n[ -z "${INSTALLER_WAITS:-}" ] || sleep 30\nexit "${INSTALLER_EXIT:-0}"\n'
+INSTALLER = '#!/bin/bash\nprintf "%s\\n" "$@" > "$HOME/args"\nprintf "%s\\n" "$(dirname "$0")" > "$HOME/where"\n[ -z "${INSTALLER_WAITS:-}" ] || sleep 30\nexit "${INSTALLER_EXIT:-0}"\n'
 TOOLS = "bash env id grep head cut wc sort tar gzip sha256sum mktemp mkdir rm cat dirname chmod python3".split()
 
 
