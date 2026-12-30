@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 
-import {SIGNS, checkSvg, glyphSvg, ringedSignSvg, signSvg} from '../../extension/glanceagent@mehfooj.dev/lib/core/markart.js';
+import {SIGNS, checkSvg, glyphSvg, outlinedLogo, ringedSignSvg, signSvg} from '../../extension/glanceagent@mehfooj.dev/lib/core/markart.js';
 import {PROVIDERS, notificationLogo} from '../../extension/glanceagent@mehfooj.dev/lib/providers.js';
 
 const EXT = new URL('../../extension/glanceagent@mehfooj.dev/', import.meta.url);
@@ -49,6 +49,19 @@ test('in a notification every logo stands out on its plate, whatever the theme',
             assert.ok(contrast(colour, plate) >= 3, icon);
     }
     assert.equal(notificationLogo('some-other-tool', assert.fail), null);
+});
+
+test('on the desktop every logo has a light outline all around, and stays whole', () => {
+    for (const {icon} of Object.values(PROVIDERS)) {
+        const logo = readFileSync(new URL(`icons/${icon}`, EXT), 'utf8'), svg = outlinedLogo(logo);
+        const path = logo.match(/ d="[^"]+"/)[0];
+        assert.ok(svg.lastIndexOf(path) > svg.lastIndexOf('stroke='), `${icon}: the logo is on top`);
+        assert.ok(svg.includes('<g stroke="#FFFFFF" stroke-opacity="1"'), icon);
+        assert.ok(!svg.includes('<rect'), `${icon}: no square`);
+        for (const colour of colours(logo))
+            assert.ok(contrast(colour, '#FFFFFF') >= 3, `${icon} on its outline`);
+        assert.equal(svg.match(/<svg/g).length, svg.match(/<\/svg>/g).length);
+    }
 });
 
 test('the website gets signs that stand on their own', () => {

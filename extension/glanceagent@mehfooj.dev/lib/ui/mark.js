@@ -15,20 +15,31 @@ import {between, capsulePlaces, plainPlaces, signX, sizesFor} from '../core/bars
 import {SIGNS, glyphSvg, ringedSignSvg} from '../core/markart.js';
 
 const SHOW_MS = 160;
-// The disc is 14 of the 20 parts of its image: 22 pixels.
-const TILE_SIGN = 32;
-const TILE_OUT = 6;
+// Of the size of the desktop icon. The disc is 14 of the 20 parts of its image.
+const TILE_SIGN = 0.66;
+const TILE_OUT = 0.08;
 
 const scale = () => St.ThemeContext.get_for_stage(global.stage).scale_factor;
-const image = text => Gio.BytesIcon.new(new GLib.Bytes(new TextEncoder().encode(text)));
+export const image = text => Gio.BytesIcon.new(new GLib.Bytes(new TextEncoder().encode(text)));
 
 // A sign in the top right corner of a tile (a BinLayout).
 export class TileMark {
     constructor(tile) {
         this.mark = null;
-        this._icon = new St.Icon({icon_size: TILE_SIGN, style_class: 'aimon-mark', visible: false, opacity: 0,
+        this._icon = new St.Icon({style_class: 'aimon-mark', visible: false, opacity: 0,
             x_expand: true, y_expand: true, x_align: Clutter.ActorAlign.END, y_align: Clutter.ActorAlign.START});
         tile.add_child(this._icon);
+    }
+
+    // px: the size of the desktop icon.
+    setSize(px) {
+        this._icon.icon_size = Math.round(px * TILE_SIGN);
+        this._icon.translation_x = Math.round(px * TILE_OUT) * scale();
+        this._icon.translation_y = -this._icon.translation_x;
+    }
+
+    get actor() {
+        return this._icon;
     }
 
     set(mark, {animate}) {
@@ -37,8 +48,6 @@ export class TileMark {
         this.mark = mark;
         if (mark) {
             this._icon.gicon = image(ringedSignSvg(mark));
-            this._icon.translation_x = TILE_OUT * scale();
-            this._icon.translation_y = -TILE_OUT * scale();
             this._icon.visible = true;
         }
         this._icon.ease({

@@ -45,12 +45,12 @@ function opencodeTabScore(session, title, others) {
 // tabTitleScore(session, title, others): how well a terminal tab title matches the session
 // (0 none, 1 right agent, 2 or more this session). others: the agent's other live sessions.
 export const PROVIDERS = {
-    'claude-code': {name: 'Claude Code', icon: 'claude-code.svg', tileClass: 'aimon-tile-claude', order: 0, clientComm: null, tabText: claudeTabText, tabTitleScore: claudeTabScore},
-    'opencode': {name: 'OpenCode', icon: 'opencode.svg', iconOnDark: 'opencode-dark.svg', tileClass: 'aimon-tile-opencode', order: 1, clientComm: /^opencode$/, tabText: opencodeTabText, tabTitleScore: opencodeTabScore},
+    'claude-code': {name: 'Claude Code', icon: 'claude-code.svg', order: 0, clientComm: null, tabText: claudeTabText, tabTitleScore: claudeTabScore},
+    'opencode': {name: 'OpenCode', icon: 'opencode.svg', iconOnDark: 'opencode-dark.svg', order: 1, clientComm: /^opencode$/, tabText: opencodeTabText, tabTitleScore: opencodeTabScore},
 };
 
 export function providerInfo(id) {
-    return PROVIDERS[id] ?? {name: id, icon: null, tileClass: '', order: 99, clientComm: null, tabText: null, tabTitleScore: null};
+    return PROVIDERS[id] ?? {name: id, icon: null, order: 99, clientComm: null, tabText: null, tabTitleScore: null};
 }
 
 // The score of a tab title among all live sessions, used to switch to the session's tab.

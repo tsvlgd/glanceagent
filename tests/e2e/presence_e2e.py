@@ -321,6 +321,10 @@ def wait_count(want, timeout=10):
 
 turn(S2)
 check("H two sessions: the icon shows 2", wait_count("2"), panel(state()))
+dot = lambda st: next(t for t in st["tiles"] if t["provider"] == "claude-code")["parts"]["dot"]
+ctl("set", "show-on", "'always'")
+check("H beside the number the dot on the desktop stays round", wait_for(lambda st: dot(st)["w"] == dot(st)["h"] > 0, 4), dot(state()))
+ctl("set", "show-on", "'desktop'")
 ctl("shot", os.path.join(WORK, "final.png"))
 time.sleep(1)
 emit(S2, "session_end", reason="other")
@@ -393,6 +397,13 @@ focus("notes.txt")
 ctl("set", "show-on", "'always'")
 emit(S1, "permission", detail="Approve: third", request="r3", title=T1); wait_state(S1, "waiting")
 check("K tile and icon: both still hopping well after four", hops_past(6) and wait_for(lambda st: tile(st)["hops"] >= 6), tile(state()))
+def on_corner(st):
+    area, logo, sign = (tile(st)["parts"][n] for n in ("area", "logo", "sign"))
+    # The disc is the top right 14 of the 20 parts of its image. It leaves the middle of the logo free.
+    left, bottom = sign["x"] + sign["w"] * 0.35, sign["y"] + sign["h"] * 0.7
+    return (area["w"] >= 44 and logo["w"] == area["w"] and sign["visible"] and left > logo["x"] + logo["w"] / 2
+            and bottom < logo["y"] + logo["h"] / 2 and sign["x"] + sign["w"] > logo["x"] + logo["w"])
+check("K tile: the logo fills it, the sign is on its corner", wait_for(on_corner, 4), tile(state())["parts"])
 ctl("fullscreen")
 check("K fullscreen: nothing runs unseen", wait_for(lambda st: not panel(st)["moving"] and not tile(st)["moving"]), [panel(state()), tile(state())])
 paused = [panel(state())["hops"], tile(state())["hops"]]

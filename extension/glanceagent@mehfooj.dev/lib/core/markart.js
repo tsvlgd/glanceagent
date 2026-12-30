@@ -56,6 +56,14 @@ export function ringedSignSvg(mark) {
     return svg('-7 -1 20 20', draw([dot(6, 6, 7)], WHITE) + disc(SIGNS[mark]));
 }
 
+// The logo alone, for a wallpaper that can have any colour: a thin white outline
+// keeps a dark logo apart from a dark one, a faint shade both from a light one.
+export function outlinedLogo(logo) {
+    const inner = logo.slice(logo.indexOf('<svg')).replace('<svg', '<svg x="0" y="0" width="24" height="24" overflow="visible"');
+    const line = (colour, opacity, width) => `<g stroke="${colour}" stroke-opacity="${opacity}" stroke-width="${width}" stroke-linejoin="round">${inner}</g>`;
+    return svg('-1.5 -1.5 27 27', `${line('#000000', 0.07, 3)}${line('#000000', 0.1, 2.2)}${line(WHITE, 1, 1.5)}${inner}`);
+}
+
 // The logo on a light rounded plate, for a notification: its colour differs
 // between themes and is not known here. The faint edge shows on a white one.
 export function logoOnPlate(logo) {

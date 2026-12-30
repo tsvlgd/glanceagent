@@ -152,6 +152,9 @@ neither a step nor a hop leaves it. The capsule opens in 160 ms, in whole pixels
 that runs once. When an icon stands beside the clock, as much empty room is added
 on the other side of the clock, so the clock keeps its place.
 
+A desktop icon is only the logo. The colour of the wallpaper is not known, and it
+can move, so the logo has a thin light outline instead of a light and a dark form.
+
 The sign on the icon does not go with the motion, because a window in front does
 not prove that the user reads that session. An approval or a question keeps its
 sign until it is settled, dismissed or the session ends, also when seen. A

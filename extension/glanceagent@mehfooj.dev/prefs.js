@@ -108,7 +108,7 @@ export default class AiActivityMonitorPrefs extends ExtensionPreferences {
 
         spin(placeGroup, 'offset-x', 'Horizontal offset', 'Distance from the screen edge in pixels', 0, 400, 1);
         spin(placeGroup, 'offset-y', 'Vertical offset', 'Distance from the top of the work area in pixels', 0, 2000, 1);
-        spin(placeGroup, 'icon-size', 'Tile size', 'Size of each tile in pixels', 24, 64, 1);
+        spin(placeGroup, 'icon-size', 'Icon size', 'Size of each desktop icon in pixels', 24, 64, 1);
         spin(placeGroup, 'spacing', 'Spacing', 'Gap between tiles in pixels', 0, 40, 1);
         window.add(placement);
 
