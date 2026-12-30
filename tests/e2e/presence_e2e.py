@@ -9,7 +9,7 @@
 import json, os, shutil, subprocess, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from harness import switch_extension
+from harness import shell_process, switch_extension
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -502,24 +502,28 @@ for colour, height, logo, sign, scale in (("#f4f5f8", 40, 36, 22, 1), ("#131313"
     check(f"U bar {height} at {scale}x: the logo on the desktop has the same size", wait_for(lambda st: tile(st)["parts"]["logo"]["w"] == logo * scale, 4), tile(state())["parts"])
 ctl("scale", "1"); ctl("bar", "#f4f5f8", "40"); time.sleep(0.5)
 # The size in the settings, changed with the command, while the shell runs. The
-# command uses the settings of the test shell because that shell starts it.
+# command gets the environment of the test shell, so it uses the settings of that.
 SCHEMAS = os.path.join(ROOT, "extension", "glanceagent@mehfooj.dev", "schemas")
 def config(*args):
-    own = [f"AIMON_SCHEMA_DIR={SCHEMAS}"] if os.path.exists(os.path.join(SCHEMAS, "gschemas.compiled")) else []
-    ctl("spawn", "env", *own, "python3", "-B", os.path.join(ROOT, "scripts", "config.py"), "config", *args)
+    env = dict(shell_process()[1])
+    if os.path.exists(os.path.join(SCHEMAS, "gschemas.compiled")):
+        env["AIMON_SCHEMA_DIR"] = SCHEMAS
+    r = subprocess.run(["python3", "-B", os.path.join(ROOT, "scripts", "config.py"), "config", *args], env=env, capture_output=True, text=True, timeout=30)
+    return r.stdout + r.stderr
 def logos(st):
     return panel(st)["parts"]["logo"]["w"], tile(st)["parts"]["logo"]["w"]
-for size, want in (("24", (24, 24)), ("48", (36, 48))):
-    config("set", "size", size)
+for size, want in (("24", (24, 24)), ("48", (36, 36))):
+    said = config("set", "size", size)
     ok = wait_for(lambda st: logos(st) == want and st["barRect"]["h"] == 40, 8)
     st = state()
     check(f"U size {size} in the settings: top bar and desktop follow at once, the bar keeps its height", ok and not misplaced(st), [logos(st), st["barRect"], misplaced(st)])
+check("U a size that does not fit: the command says what is used instead", "48 asked, 36 used" in said, said)
 config("reset", "size")
 check("U size back to the default: fits the bar again", wait_for(lambda st: logos(st) == (36, 36), 8), logos(state()))
 # A size from before, for the desktop only, is taken over when the extension starts.
-ctl("set", "icon-size", "48")
+ctl("set", "icon-size", "24")
 switch_extension(False); switch_extension(True)
-check("U a size chosen under its earlier name is kept", wait_for(lambda st: panel(st) and tile(st) and logos(st) == (36, 48), 15), state()["panel"])
+check("U a size chosen under its earlier name is kept", wait_for(lambda st: panel(st) and tile(st) and logos(st) == (24, 24), 15), state()["panel"])
 config("reset", "size")
 check("U that size is taken over once", wait_for(lambda st: logos(st) == (36, 36), 8), logos(state()))
 ctl("bar", "#f4f5f8", "40")

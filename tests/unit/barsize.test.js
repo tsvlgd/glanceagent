@@ -2,7 +2,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 
-import {balance, desktopLogoFor, sizesFor, squareFor} from '../../extension/glanceagent@mehfooj.dev/lib/core/barsize.js';
+import {balance, sizeNote, sizesFor, squareFor} from '../../extension/glanceagent@mehfooj.dev/lib/core/barsize.js';
 
 const HEIGHTS = Array.from({length: 45}, (_, i) => 20 + i);
 
@@ -38,11 +38,19 @@ test('the dot is clear of the logo, also while that turns', () => {
     }
 });
 
-test('the user can choose the size: one number for the top bar and the desktop', () => {
-    const both = size => [sizesFor(40, size).logo, desktopLogoFor(40, size)];
-    assert.deepEqual([0, 16, 24, 36, 48, 64].map(both), [[36, 36], [16, 16], [24, 24], [36, 36], [36, 48], [36, 64]]);
-    assert.deepEqual(both(5), [16, 16], 'too small to read');
+test('the user can choose the size, up to what fits the bar', () => {
+    assert.deepEqual([0, 5, 16, 24, 36, 44, 64].map(size => sizesFor(40, size).logo), [36, 16, 16, 24, 36, 36, 36]);
     assert.deepEqual(sizesFor(40, 36), sizesFor(40), 'the size that fits looks the same when chosen');
+});
+
+test('what is said about the size is what happens', () => {
+    for (const h of HEIGHTS) {
+        const limit = sizesFor(h).logo;
+        for (let size = 0; size <= 64; size++) {
+            const used = Number(sizeNote(size, limit).match(/, (\d+) used/)?.[1] ?? (size || limit));
+            assert.equal(sizesFor(h, size).logo, used, `${size} in ${h}`);
+        }
+    }
 });
 
 test('at every size all is whole inside the bar, and sign and dot stay at the corners of the logo', () => {

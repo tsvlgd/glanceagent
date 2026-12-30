@@ -19,5 +19,5 @@ export const PAGES = [
 ];
 
 // Not for a person to fill in: saved when an icon is dropped (the window has
-// buttons that forget them), and an earlier name of logo-size.
-export const INTERNAL = ['tile-positions', 'panel-placement', 'icon-size'];
+// buttons that forget them), what fits the bar, and an earlier name of logo-size.
+export const INTERNAL = ['size-limit', 'tile-positions', 'panel-placement', 'icon-size'];

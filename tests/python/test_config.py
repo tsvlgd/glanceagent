@@ -56,7 +56,7 @@ class ConfigTests(unittest.TestCase):
         out = self.ok()
         for key in ET.parse(SOURCE).getroot().iter("key"):
             name = key.get("name")
-            if name in ("icon-size", "tile-positions", "panel-placement"):
+            if name in ("icon-size", "size-limit", "tile-positions", "panel-placement"):
                 self.assertNotRegex(out, rf"(?m)^{name} = ")
                 continue
             self.assertRegex(out, rf"(?m)^{name} = |also called {name}\)$")
@@ -92,6 +92,16 @@ class ConfigTests(unittest.TestCase):
         self.ok("set", "edge", "right")
         self.ok("reset")
         self.assertEqual((self.ok("get", "size"), self.ok("get", "edge")), ("0", "left"))
+
+    def test_a_size_that_does_not_fit_the_bar_says_what_is_used(self):
+        # What the extension does when it sees the bar.
+        subprocess.run(["gsettings", "--schemadir", self.schemas, "set", SCHEMA, "size-limit", "36"], env=self.env, check=True)
+        note = "44 asked, 36 used: that is the largest that fits your top bar."
+        self.assertEqual(self.ok("set", "size", "44"), f"size = 44\n{note}")
+        out = self.ok()
+        self.assertIn("size = 44   (0 to 36 on this computer, also called logo-size)", out)
+        self.assertIn(note, out)
+        self.assertEqual(self.ok("set", "size", "36"), "size = 36")
 
     def test_what_is_wrong_is_refused_and_changes_nothing(self):
         self.ok("set", "size", "28")

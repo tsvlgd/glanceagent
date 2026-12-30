@@ -90,6 +90,11 @@ export default class AiActivityMonitorExtension extends Extension {
                 this._settings.set_string('tile-positions', JSON.stringify(release(this._positions(), provider)));
             },
             onLayoutChanged: () => this._applyCover(),
+            // For the settings window and `glanceagent config`, which cannot see the bar.
+            onLimit: limit => {
+                if (this._settings.get_int('size-limit') !== limit)
+                    this._settings.set_int('size-limit', limit);
+            },
         });
         this._preview = new PreviewCard(this.dir, {
             focus: key => this._focus(key),
