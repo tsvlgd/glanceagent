@@ -94,10 +94,11 @@ function stopStepping(motion) {
 export const isStepping = () => stepTimer !== 0;
 
 export class Motion {
-    // amplitude: pixels for the work motion; the hop is a bit higher.
-    constructor(actor, amplitude) {
+    // work, hop: how many pixels each motion goes up.
+    constructor(actor, {work, hop}) {
         this._actor = actor;
-        this._amp = amplitude;
+        this._work = work;
+        this._hopHeight = hop;
         this._mode = 'none';
         this._timer = 0;
         this._token = null;
@@ -105,6 +106,11 @@ export class Motion {
         this._hopsDone = 0;
         this._held = false;
         this._mappedId = actor.connect('notify::mapped', () => this._syncEndless());
+    }
+
+    resize({work, hop}) {
+        this._work = work;
+        this._hopHeight = hop;
     }
 
     get mode() {
@@ -173,7 +179,7 @@ export class Motion {
     // Called at every step, and once at the start: whatever the icon did before,
     // it goes on from the height the others are at.
     stepTo(n) {
-        this._actor.translation_y = workOffset(n, this._amp);
+        this._actor.translation_y = workOffset(n, this._work);
     }
 
     _settle() {
@@ -185,7 +191,7 @@ export class Motion {
     _hop() {
         this._hopsLeft--;
         this._actor.ease({
-            translation_y: -(this._amp + 2),
+            translation_y: -this._hopHeight,
             duration: HOP_UP_MS,
             mode: Clutter.AnimationMode.EASE_OUT_QUAD,
             onComplete: () => this._actor.ease({

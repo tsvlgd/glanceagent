@@ -5,19 +5,20 @@ See what Claude Code and OpenCode are doing, right in your GNOME top bar.
 ![GlanceAgent in the top bar, with a card that shows an agent waiting for approval](docs/glanceagent.png)
 
 * **Working:** the icon moves gently, in small steps.
-* **Needs you:** the icon hops and says "need you!". A padlock means the agent
-  asks for approval, a speech bubble means it has a question. The sign stays
-  until you have answered.
-* **Done:** the icon hops a few times, then keeps a green check beside it until
-  you have looked.
-* **Failed:** the icon hops a few times and shows a red triangle.
+* **Needs you:** the icon hops and says "need you!". An
+  amber capsule opens around it: a padlock means the agent asks for approval, a
+  question mark means it has a question. It stays until you have answered.
+* **Done:** the icon hops a few times, then stays in a green capsule with a
+  check until you have looked.
+* **Failed:** the icon hops a few times and stays in a red capsule with
+  an exclamation mark.
 
 The icons also live on your empty desktop. You can switch either place off in the
 settings.
 
 Click an icon to see what the agent is doing and jump to its terminal. For a
 session you are already looking at, you get no notification and no hop, only the
-sign. The green check and the red triangle then go after about 10 seconds.
+sign. The green and the red capsule then go after about 10 seconds.
 
 ## Install
 
