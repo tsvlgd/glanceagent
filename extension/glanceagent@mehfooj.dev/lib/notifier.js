@@ -17,6 +17,10 @@ const mismatchKey = provider => `mismatch ${provider}`;
 
 const waitingTitle = (name, input) => (input ? `${name} is waiting for input` : `${name} needs your approval`);
 
+// A closed banner shows the text on one line, so a line break would run the two
+// together. The project comes first: a long request may be cut off, it may not.
+const withProject = (project, text) => (project ? `${project} · ${text}` : text);
+
 export class Notifier {
     constructor(extensionDir, {onFocus, getThrough}) {
         this._dir = extensionDir;
@@ -66,7 +70,7 @@ export class Notifier {
         const dir = session.projectDir || session.cwd;
         return {
             title: waitingTitle(name, session.waitingKind === 'input'),
-            body: `${session.detail}${dir ? `\n${GLib.path_get_basename(dir)}` : ''}`,
+            body: withProject(dir ? GLib.path_get_basename(dir) : '', session.detail),
         };
     }
 
@@ -106,7 +110,7 @@ export class Notifier {
             break;
         case NotifyKind.ERROR:
             title = `${name} stopped with an error`;
-            body = `${session.lastError || 'Agent error'}${where ? `\n${project}` : ''}`;
+            body = withProject(project, session.lastError || 'Agent error');
             break;
         case NotifyKind.TERMINATED:
             title = `${name} session ended unexpectedly`;
