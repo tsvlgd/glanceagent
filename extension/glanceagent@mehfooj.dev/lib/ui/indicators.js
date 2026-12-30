@@ -1,20 +1,22 @@
-// Desktop tiles: one per provider with a state dot, session count, hover label and motion.
-// Each tile has its own position; a drag parks it (saved per provider), a click toggles the preview.
-// Tiles never take key focus.
+// Desktop icons, called tiles in the code: one per provider, the logo on a glass square with a
+// state dot, session count, hover label and motion. Each has its own position (saved per provider):
+// it floats on from where it is dropped, and in a corner of the screen it stays. A click toggles the
+// preview. They never take key focus.
 
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import Meta from 'gi://Meta';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {markFor, markedSession, motionFor} from '../core/attention.js';
-import {outlinedLogo} from '../core/markart.js';
+import {sizesFor, squareFor} from '../core/barsize.js';
 import {State, STATE_LABEL} from '../core/model.js';
-import {isParked} from '../core/roaming.js';
+import {cornerOf, isParked, placeOf, release} from '../core/roaming.js';
 import {fitInside, monitorAt} from '../core/screens.js';
 import {providerInfo} from '../providers.js';
-import {TileMark, image} from './mark.js';
+import {TileMark} from './mark.js';
 import {Motion, SAYINGS, popIn, popOut} from './motion.js';
 import {boxLayout} from './compat.js';
 
@@ -29,6 +31,9 @@ function topOf(monitor) {
     return monitor.y + (monitor.index === Main.layoutManager.primaryIndex ? Main.panel.height : 0);
 }
 
+const themeContext = () => St.ThemeContext.get_for_stage(global.stage);
+
+const SMALLEST_LOGO = 16;
 const DRAG_THRESHOLD = 6;
 const DOUBLE_CLICK_MS = 400;
 // Play mode (empty desktop): gentle drifting, bounces and greetings.
@@ -74,17 +79,6 @@ export function hoverPhrase(agg) {
     return agg.count > 1 ? `${name} · ${phrase} · ${agg.count} sessions` : `${name} · ${phrase}`;
 }
 
-// Without a square behind it: the outline makes it readable on any wallpaper.
-function logoIcon(file) {
-    try {
-        const [, bytes] = file.load_contents(null);
-        return image(outlinedLogo(new TextDecoder().decode(bytes)));
-    } catch (e) {
-        console.warn(`GlanceAgent: cannot read ${file.get_path()}: ${e.message}`);
-        return Gio.FileIcon.new(file);
-    }
-}
-
 class ProviderTile {
     constructor(provider, extensionDir, handlers) {
         this.provider = provider;
@@ -92,6 +86,7 @@ class ProviderTile {
         const info = providerInfo(provider);
         this.row = boxLayout({style_class: 'aimon-row', vertical: false, reactive: false});
         this.button = new St.Widget({
+            style_class: 'aimon-tile',
             reactive: true,
             track_hover: true,
             can_focus: false,
@@ -99,10 +94,10 @@ class ProviderTile {
             accessible_name: info.name,
         });
         const gicon = info.icon
-            ? logoIcon(extensionDir.get_child('icons').get_child(info.icon))
+            ? Gio.FileIcon.new(extensionDir.get_child('icons').get_child(info.icon))
             : new Gio.ThemedIcon({name: 'utilities-terminal-symbolic'});
         this.icon = new St.Icon({
-            gicon, style_class: info.icon ? '' : 'aimon-tile-icon',
+            gicon, style_class: 'aimon-tile-icon',
             x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER,
             x_expand: true, y_expand: true,
         });
@@ -142,7 +137,7 @@ class ProviderTile {
 
         this._state = null;
         this._attentionSince = 0;
-        this._motion = new Motion(this.button, {work: 4, hop: 6});
+        this._motion = new Motion(this.button, this.icon);
         this._shown = true;
         this._suppressTip = false;
     }
@@ -156,10 +151,11 @@ class ProviderTile {
             this.row.add_child(this.side);
     }
 
-    setSize(px) {
-        this.button.set_size(px, px);
-        this.icon.icon_size = px;
-        this.marked.setSize(px);
+    // logo: its size before the display scale. square: the glass around it, in screen pixels.
+    setSize(logo, square) {
+        this.button.set_size(square, square);
+        this.icon.icon_size = logo;
+        this.marked.setSize(logo);
     }
 
     setPosition(x, y) {
@@ -246,7 +242,7 @@ class ProviderTile {
         this._motion.set(animate ? motionFor(agg) : 'none', agg.attentionSince);
     }
 
-    // Held by the pointer: no hover label, and an endless hop waits.
+    // Held by the pointer: no hover label, and an endless beat waits.
     setDragged(on) {
         this._suppressTip = on;
         this._motion.hold(on);
@@ -289,13 +285,13 @@ class ProviderTile {
         return this._motion.mode;
     }
 
-    get hops() {
-        return this._motion.hops;
+    get beats() {
+        return this._motion.beats;
     }
 
-    // Vertical shift by the motion (test harness only).
-    get offset() {
-        return this.button.translation_y;
+    // How the motion holds it now (test harness only).
+    get pose() {
+        return this._motion.pose;
     }
 
     get moving() {
@@ -331,23 +327,58 @@ export class EdgeIndicators {
         this._playing = false;
         this._playTimer = 0;
         this._greeted = new Map();
-        this._config = {edge: 'left', offsetX: 12, offsetY: 140, size: 34, spacing: 10, animate: true, positions: {}};
+        this._config = {edge: 'left', offsetX: 12, offsetY: 140, size: 0, spacing: 10, animate: true, positions: {}};
         this._handlers = {
             press: (t, e) => this._onPress(t, e),
             motion: (t, e) => this._onMotion(t, e),
             release: (t, e) => this._onRelease(t, e),
         };
+        this._logo = this._square = 0;
+        this._laterId = 0;
+        // The logo is as large as in the top bar.
+        this._barId = Main.panel.connect('notify::height', () => this._soon());
+        this._scaleId = themeContext().connect('notify::scale-factor', () => this._soon());
         this._monitorsId = Main.layoutManager.connect('monitors-changed', () => this.relayout());
         this._workareasId = global.display.connect('workareas-changed', () => this.relayout());
     }
 
     configure(cfg) {
         this._config = {...this._config, ...cfg};
-        for (const t of this._tiles.values()) {
-            t.setSize(this._config.size);
+        this._syncSize();
+        for (const t of this._tiles.values())
             t.setEdge(this._config.edge);
-        }
         this.relayout();
+    }
+
+    // size: of the logo in the settings; 0 is the size it has in the top bar.
+    _syncSize() {
+        const {scale_factor: scale} = themeContext();
+        const {size} = this._config;
+        this._logo = size ? Math.max(SMALLEST_LOGO, size) : sizesFor(Main.panel.height / scale).logo;
+        this._square = squareFor(this._logo) * scale;
+        for (const t of this._tiles.values())
+            t.setSize(this._logo, this._square);
+    }
+
+    // Before the next frame, once: not while the shell gives everything its place.
+    _soon() {
+        this._laterId ||= global.compositor.get_laters().add(Meta.LaterType.BEFORE_REDRAW, () => {
+            this._laterId = 0;
+            this._syncSize();
+            this.relayout();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    // Dropped in a corner of its screen, where it stays.
+    _isParked(tile) {
+        return isParked(this._config.positions, tile.provider, ({x, y}) => {
+            const [px, py] = this._clamp(tile, x, y);
+            const [w, h] = tile.wrapper.get_size();
+            const m = monitorOf(px, py, this._square), top = topOf(m);
+            return cornerOf({x: px, y: py, width: Math.max(w, this._square), height: Math.max(h, this._square)},
+                {x: m.x, y: top, width: m.width, height: m.y + m.height - top}) !== null;
+        });
     }
 
     tileFor(provider) {
@@ -385,7 +416,7 @@ export class EdgeIndicators {
             let tile = this._tiles.get(provider);
             if (!tile) {
                 tile = new ProviderTile(provider, this._dir, this._handlers);
-                tile.setSize(this._config.size);
+                tile.setSize(this._logo, this._square);
                 tile.setEdge(this._config.edge);
                 this._tiles.set(provider, tile);
                 changed = true;
@@ -445,12 +476,12 @@ export class EdgeIndicators {
         const now = GLib.get_monotonic_time();
         const dt = Math.min(0.1, (now - this._lastTick) / 1e6);
         this._lastTick = now;
-        // A tile you dragged and dropped is parked: it keeps its state motion
-        // but no longer roams. Roaming tiles still bump into parked ones.
-        const parked = t => isParked(this._config.positions, t.provider);
+        // A tile dropped in a corner is parked: it keeps its state motion but
+        // does not roam. Roaming tiles still bump into parked ones.
+        const parked = t => this._isParked(t);
         const visible = [...this._tiles.values()].filter(t => t.shown && !(this._press?.dragging && this._press.tile === t));
         const tiles = visible.filter(t => !parked(t));
-        const size = this._config.size;
+        const size = this._square;
         const nowS = now / 1e6;
         if (tiles.length >= 1 && visible.length >= 2) {
             this._nextSeek ??= nowS + SEEK_EVERY_S[0];
@@ -562,10 +593,9 @@ export class EdgeIndicators {
         const isDouble = Boolean(last) && last.tile === tile && nowMs - last.ms < DOUBLE_CLICK_MS &&
             Math.hypot(x - last.x, y - last.y) < DRAG_THRESHOLD * 2;
         this._lastPress = isDouble ? null : {tile, ms: nowMs, x, y};
-        if (isDouble && isParked(this._config.positions, tile.provider)) {
+        if (isDouble && this._isParked(tile)) {
             this._press.consumed = true;
-            const {[tile.provider]: _gone, ...rest} = this._config.positions;
-            this._config.positions = rest;
+            this._config.positions = release(this._config.positions, tile.provider);
             this._cb.onDragStart?.();
             this._cb.onReleased?.(tile.provider);
             if (this._playing && !tile.vel.x && !tile.vel.y)
@@ -608,6 +638,8 @@ export class EdgeIndicators {
             const [x, y] = tile.position;
             this._config.positions = {...this._config.positions, [tile.provider]: {x: Math.round(x), y: Math.round(y)}};
             this._cb.onMoved?.(tile.provider, Math.round(x), Math.round(y));
+            if (this._playing && !tile.vel.x && !tile.vel.y)
+                this._kick(tile);
             this._cb.onLayoutChanged?.();
         } else {
             this._cb.onTileClicked(tile.provider, tile);
@@ -619,7 +651,7 @@ export class EdgeIndicators {
     // that was unplugged moves to the nearest one, and back when it returns.
     _clamp(tile, x, y) {
         const [w, h] = tile.wrapper.get_size();
-        const {size} = this._config;
+        const size = this._square;
         return fitInside(monitorOf(x, y, size), x, y, Math.max(w, size), Math.max(h, size));
     }
 
@@ -636,9 +668,9 @@ export class EdgeIndicators {
             const tile = this._tiles.get(provider);
             if (this._press?.dragging && this._press.tile === tile)
                 continue;
-            const saved = this._config.positions?.[provider];
+            const saved = placeOf(this._config.positions, provider);
             // Roaming tiles are moved by the play tick, not by the layout.
-            if (this._playing && !isParked(this._config.positions, provider))
+            if (this._playing && !this._isParked(tile))
                 continue;
             const place = (x, y) => {
                 if (!glide) {
@@ -647,7 +679,7 @@ export class EdgeIndicators {
                 }
                 tile.wrapper.ease({x: Math.round(x), y: Math.round(y), duration: 650, mode: Clutter.AnimationMode.EASE_OUT_CUBIC});
             };
-            if (isParked(this._config.positions, provider)) {
+            if (saved) {
                 place(...this._clamp(tile, saved.x, saved.y));
                 continue;
             }
@@ -655,8 +687,8 @@ export class EdgeIndicators {
             const x = this._config.edge === 'right'
                 ? wa.x + wa.width - this._config.offsetX - natWidth
                 : wa.x + this._config.offsetX;
-            const y = wa.y + this._config.offsetY + slot * (this._config.size + this._config.spacing);
-            place(x, Math.min(y, wa.y + wa.height - this._config.size));
+            const y = wa.y + this._config.offsetY + slot * (this._square + this._config.spacing);
+            place(x, Math.min(y, wa.y + wa.height - this._square));
             slot++;
         }
         this._cb.onLayoutChanged?.();
@@ -673,6 +705,11 @@ export class EdgeIndicators {
         this._press?.grab?.dismiss();
         this._press = null;
         this._lastPress = null;
+        if (this._laterId)
+            global.compositor.get_laters().remove(this._laterId);
+        this._laterId = 0;
+        Main.panel.disconnect(this._barId);
+        themeContext().disconnect(this._scaleId);
         Main.layoutManager.disconnect(this._monitorsId);
         global.display.disconnect(this._workareasId);
         for (const t of this._tiles.values())

@@ -2,16 +2,18 @@
 
 ## 0.2.0 (30 December 2026, first beta)
 
-* An icon keeps hopping while an agent waits for your approval or an answer.
-* The icon opens into a coloured capsule that shows what the agent needs: a
-  padlock, a question mark or an exclamation mark, and a green check that stays
-  until you have seen the result. The clock does not move when it opens.
-* The icons in the top bar are larger and follow the height of your bar.
-* The icons on the desktop are only the logo, larger and without a coloured
-  square. A round sign on the corner shows when an agent needs you.
+* An icon keeps pulsing while an agent waits for your approval or an answer.
+* A sign on the corner of the icon shows what the agent needs: a padlock, a speech
+  bubble with a question mark or a red triangle, and a green check that stays until
+  you have seen the result. Nothing in the bar moves when it comes or goes.
+* The icons in the top bar are much larger and follow the height of your bar.
+* The icons on the desktop have the same size and the same signs, on a square of
+  light glass. You can choose another size in the settings.
+* An icon you drag on the desktop floats on from where you drop it. Drop it in a
+  corner of the screen to keep it there. A double click lets it float again.
 * The padlock and the question mark stay until you have answered or pressed
   Dismiss, also when the window of the agent is already in front. A result or an error shows its sign
-  there for about 10 seconds, without a hop or a notification.
+  there for about 10 seconds, without a motion or a notification.
 * The OpenCode logo can be seen on a dark top bar.
 * The logo in a notification sits on a light plate, so it can be seen in dark themes too.
 * Approvals and questions also show over fullscreen windows and while Do Not
@@ -23,7 +25,7 @@
 * Cards and icons stay together on one monitor when you have several.
 * The top bar no longer goes blank after the desktop stalls for a moment. If an
   icon is ever drawn wrongly, GlanceAgent repairs the bar by itself.
-* The icon of a working agent moves in small, slow steps, so that the desktop has
+* The icon of a working agent tilts in small, slow steps, so that the desktop has
   less to do while an agent works.
 * After Esc or a refused approval the icon stops asking or working at once. For
   Claude Code this needs version 2.1.335 or later.

@@ -6,9 +6,18 @@
 
 .aimon-row { spacing: 6px; }
 
-/* Desktop icons are logos with an outline of their own (lib/core/markart.js).
-   This one is for an agent without a logo. */
-.aimon-tile-icon { color: #2b303b; icon-shadow: 0 0 3px rgba(255, 255, 255, 0.9); }
+/* Desktop icon: the logo on a square of light glass, the same in every state. */
+.aimon-tile {
+  background-color: rgba(247, 248, 251, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  border-radius: 14px;
+  box-shadow: 0 3px 12px rgba(30, 36, 48, 0.22);
+  color: #2b303b;
+  padding: 0;
+  transition-duration: 120ms;
+}
+.aimon-tile:hover { background-color: rgba(255, 255, 255, 0.95); }
+.aimon-tile-icon { color: #2b303b; }
 
 .aimon-side { spacing: 3px; }
 
@@ -130,17 +139,12 @@
 }
 
 /* Top bar icons. Sizes and places come from the height of the bar
-   (lib/core/barsize.js), the colours of the capsule from lib/core/markart.js. */
+   (lib/core/barsize.js), the signs from lib/core/markart.js. */
 .aimon-panel-button { -natural-hpadding: 6px; -minimum-hpadding: 4px; }
 .aimon-panel-icon { color: #2b303b; }
 /* No colour of its own: it follows the bar text, light or dark. */
 .aimon-panel-count { font-weight: 700; }
-.aimon-panel-dot { width: 4px; height: 4px; border-radius: 2px; }
-/* Solid on every bar, so that logo, sign and number read on it whatever the bar
-   looks like. Not see through: some graphics cards show darker blocks in a see
-   through area this large. */
-.aimon-capsule { border-radius: 99px; }
-.aimon-plate { border-radius: 99px; background-color: #FFFFFF; }
+.aimon-panel-dot { border-radius: 99px; }
 
 /* Play mode speech bubble. */
 .aimon-bubble {

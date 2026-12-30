@@ -1,9 +1,9 @@
-// The drawings of the signs: they read on their capsule or disc, and without colour.
+// The drawings of the signs: they read on every bar, and without colour.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 
-import {SIGNS, checkSvg, glyphSvg, outlinedLogo, ringedSignSvg, signSvg} from '../../extension/glanceagent@mehfooj.dev/lib/core/markart.js';
+import {SIGNS, checkSvg, logoWithGap, ringedSignSvg, signSvg} from '../../extension/glanceagent@mehfooj.dev/lib/core/markart.js';
 import {PROVIDERS, notificationLogo} from '../../extension/glanceagent@mehfooj.dev/lib/providers.js';
 
 const EXT = new URL('../../extension/glanceagent@mehfooj.dev/', import.meta.url);
@@ -18,23 +18,38 @@ function contrast(a, b) {
 const colours = svg => [...new Set(svg.match(/#[0-9A-F]{6}/g))];
 const shapes = svg => svg.match(/ d="[^"]+"/g);
 
-test('glyph and number read on the colour of the sign', () => {
+test('every sign reads on its own colour, and that on a light and on a dark bar', () => {
     assert.deepEqual(Object.keys(SIGNS), MARKS);
-    for (const mark of MARKS)
-        assert.ok(contrast(SIGNS[mark].on, SIGNS[mark].colour) >= 4.5, mark);
-});
-
-test('every sign has its own shape', () => {
-    assert.equal(new Set(MARKS.map(m => shapes(glyphSvg(m)).join())).size, MARKS.length);
-});
-
-test('bar and tile show the same glyph in the same colours', () => {
     for (const mark of MARKS) {
         const {colour, on} = SIGNS[mark];
-        assert.deepEqual(colours(glyphSvg(mark)), [on]);
-        for (const c of [colour, on])
-            assert.ok(colours(ringedSignSvg(mark)).includes(c), `${mark} ${c}`);
-        assert.deepEqual(shapes(ringedSignSvg(mark)).slice(2), shapes(glyphSvg(mark)));
+        assert.ok(contrast(on, colour) >= 4.5, mark);
+        for (const bar of ['#F4F5F8', '#131313'])
+            assert.ok(contrast(colour, bar) >= 3, `${mark} on ${bar}`);
+    }
+});
+
+test('every sign has its own outline', () => {
+    assert.equal(new Set(MARKS.map(m => SIGNS[m].shape.map(p => p.d).join())).size, MARKS.length);
+});
+
+test('bar and desktop show the same sign, there with a white ring', () => {
+    for (const mark of MARKS) {
+        const plain = shapes(signSvg(mark)), ringed = shapes(ringedSignSvg(mark));
+        assert.deepEqual(ringed.slice(-plain.length), plain);
+        assert.ok(colours(ringedSignSvg(mark)).includes('#FFFFFF'));
+    }
+});
+
+test('the logo in the bar leaves a gap around the sign, and stays whole elsewhere', () => {
+    for (const {icon, iconOnDark} of Object.values(PROVIDERS)) {
+        for (const name of [icon, iconOnDark].filter(Boolean)) {
+            const logo = readFileSync(new URL(`icons/${name}`, EXT), 'utf8');
+            const svg = logoWithGap(logo, 'approval', {size: 36, x: 20, y: -1, sign: 22});
+            for (const d of shapes(logo))
+                assert.ok(svg.includes(d), name);
+            assert.ok(svg.includes(SIGNS.approval.shape[0].d), `${name}: the gap has the outline of the sign`);
+            assert.equal(svg.match(/<svg/g).length, svg.match(/<\/svg>/g).length);
+        }
     }
 });
 
@@ -49,19 +64,6 @@ test('in a notification every logo stands out on its plate, whatever the theme',
             assert.ok(contrast(colour, plate) >= 3, icon);
     }
     assert.equal(notificationLogo('some-other-tool', assert.fail), null);
-});
-
-test('on the desktop every logo has a light outline all around, and stays whole', () => {
-    for (const {icon} of Object.values(PROVIDERS)) {
-        const logo = readFileSync(new URL(`icons/${icon}`, EXT), 'utf8'), svg = outlinedLogo(logo);
-        const path = logo.match(/ d="[^"]+"/)[0];
-        assert.ok(svg.lastIndexOf(path) > svg.lastIndexOf('stroke='), `${icon}: the logo is on top`);
-        assert.ok(svg.includes('<g stroke="#FFFFFF" stroke-opacity="1"'), icon);
-        assert.ok(!svg.includes('<rect'), `${icon}: no square`);
-        for (const colour of colours(logo))
-            assert.ok(contrast(colour, '#FFFFFF') >= 3, `${icon} on its outline`);
-        assert.equal(svg.match(/<svg/g).length, svg.match(/<\/svg>/g).length);
-    }
 });
 
 test('the website gets signs that stand on their own', () => {

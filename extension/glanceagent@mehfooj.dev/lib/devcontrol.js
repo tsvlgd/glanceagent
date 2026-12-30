@@ -144,7 +144,8 @@ export class DevControl {
             }
             case 'pointer': {
                 // Real pointer input through a virtual device, the same path as a
-                // mouse: pointer move x y | pointer down | pointer up | pointer click x y
+                // mouse: pointer move x y | pointer down | pointer up |
+                // pointer click x y | pointer double x y
                 // GNOME 51 removed Clutter.get_default_backend(); the stage's context has it.
                 const backend = global.stage.context?.get_backend?.() ?? Clutter.get_default_backend();
                 this._ptr ??= backend.get_default_seat()
@@ -157,6 +158,10 @@ export class DevControl {
                     this._ptr.notify_button(t(), Clutter.BUTTON_PRIMARY, Clutter.ButtonState.PRESSED);
                 if (action === 'up' || action === 'click')
                     this._ptr.notify_button(t(), Clutter.BUTTON_PRIMARY, Clutter.ButtonState.RELEASED);
+                for (let i = 0; action === 'double' && i < 2; i++) {
+                    this._ptr.notify_button(t(), Clutter.BUTTON_PRIMARY, Clutter.ButtonState.PRESSED);
+                    this._ptr.notify_button(t(), Clutter.BUTTON_PRIMARY, Clutter.ButtonState.RELEASED);
+                }
                 result = {pointer: action, x, y};
                 break;
             }

@@ -1,67 +1,71 @@
-// The signs (markFor in attention.js) as SVG text. The top bar and the desktop
-// tiles use the same glyphs and colours. Each need has its own shape, so it reads
-// without colour too: a padlock, a question mark, an exclamation mark, and a
+// The signs (markFor in attention.js) as SVG text, on a grid of 12 by 12. The top
+// bar and the desktop show the same ones. Each need has its own outline, so it
+// reads without colour too: a padlock, a speech bubble, a triangle, and a round
 // check for a result. Pure.
 //
-// A glyph always lies on the solid colour of its sign, never on the bar or the
-// wallpaper, so it reads the same everywhere: at least 4.5 to 1.
+// Every colour keeps at least 3 to 1 on a light and on a dark bar, and what is
+// drawn on it 4.5 to 1.
 
-const AMBER = '#F5B73B', RED = '#D33D34', GREEN = '#1E8550', INK = '#2A1D00', WHITE = '#FFFFFF';
+const AMBER = '#B97A00', RED = '#C93A32', GREEN = '#1E8550', INK = '#14110A', WHITE = '#FFFFFF';
 
-const fill = d => ({d, width: 0, filled: true});
+const fill = (d, width = 0) => ({d, width, filled: true});
 const line = (d, width) => ({d, width, filled: false});
 const dot = (x, y, r) => fill(`M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0z`);
 
-// colour: the capsule or the disc. on: the glyph and the number on it. The
-// glyphs are drawn on a grid of 16 by 16.
+const CHECK = 'M3.2 6.3L5.2 8.3L8.9 4';
+
 export const SIGNS = {
     approval: {
         colour: AMBER, on: INK,
-        glyph: [fill('M4.5 7H11.5A2 2 0 0 1 13.5 9V12.5A2 2 0 0 1 11.5 14.5H4.5A2 2 0 0 1 2.5 12.5V9A2 2 0 0 1 4.5 7Z'),
-            line('M5 7.5V5a3 3 0 0 1 6 0V7.5', 1.9)],
+        shape: [fill('M3 5.2H9A1.7 1.7 0 0 1 10.7 6.9V9.8A1.7 1.7 0 0 1 9 11.5H3A1.7 1.7 0 0 1 1.3 9.8V6.9A1.7 1.7 0 0 1 3 5.2Z'),
+            line('M3.5 5.8V4a2.5 2.5 0 0 1 5 0V5.8', 1.9)],
+        glyph: [dot(6, 7.8, 1.1), line('M6 8V9.7', 1.1)],
     },
     question: {
         colour: AMBER, on: INK,
-        glyph: [line('M4.7 5.4A3.3 3.3 0 1 1 9.8 8.1C8.6 8.9 8 9.4 8 10.3', 2.2), dot(8, 13.7, 1.4)],
+        shape: [fill('M3.7 0.6H8.3A3.2 3.2 0 0 1 11.5 3.8V6.2A3.2 3.2 0 0 1 8.3 9.4H3.7A3.2 3.2 0 0 1 0.5 6.2V3.8A3.2 3.2 0 0 1 3.7 0.6Z'),
+            fill('M2.5 8.6L2.1 11.5L6 9Z', 0.6)],
+        glyph: [line('M4.35 3.9A1.7 1.7 0 1 1 6.95 5.3C6.35 5.65 6 5.9 6 6.4', 1.3), dot(6, 7.95, 0.8)],
     },
     error: {
         colour: RED, on: WHITE,
-        glyph: [line('M8 2.6V9', 2.7), dot(8, 13.2, 1.55)],
+        shape: [fill('M6 1.7L10.8 10.3H1.2Z', 1.6)],
+        glyph: [line('M6 4.5V7.2', 1.5), dot(6, 9.25, 0.85)],
     },
     done: {
         colour: GREEN, on: WHITE,
-        glyph: [line('M2.8 8.7L6.4 12.3L13.2 4.5', 2.4)],
+        shape: [dot(6, 6, 5.6)],
+        glyph: [line(CHECK, 1.6)],
     },
 };
 
-const draw = (parts, colour) => parts.map(({d, width, filled}) =>
-    `<path d="${d}" fill="${filled ? colour : 'none'}" stroke="${colour}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"/>`).join('');
+const draw = (parts, colour, grow = 0) => parts.map(({d, width, filled}) =>
+    `<path d="${d}" fill="${filled ? colour : 'none'}" stroke="${colour}" stroke-width="${width + grow}" stroke-linecap="round" stroke-linejoin="round"/>`).join('');
 
 // Large, so that it is always scaled down and stays sharp.
 const svg = (viewBox, body) => `<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="${viewBox}">${body}</svg>`;
 
-// The glyph alone, for the capsule in the top bar.
-export function glyphSvg(mark) {
-    const {on, glyph} = SIGNS[mark];
-    return svg('0 0 16 16', draw(glyph, on));
+// The sign alone, 12 by 12. In the bar it needs no ring: see logoWithGap().
+export function signSvg(mark) {
+    const {colour, on, shape, glyph} = SIGNS[mark];
+    return svg('0 0 12 12', draw(shape, colour) + draw(glyph, on));
 }
 
-// On a disc, 12 by 12.
-const disc = ({colour, on, glyph}) =>
-    `${draw([dot(6, 6, 6)], colour)}<g transform="translate(1.9 1.9) scale(0.5125)">${draw(glyph, on)}</g>`;
-
-// The disc with a white ring, 20 by 20, for the corner of a desktop tile. It
-// touches the top and right edges, so the image lies on the tile it belongs to.
+// The sign with a white ring, 20 by 20, for the corner of a desktop icon, over a
+// wallpaper of any colour. It touches the top and right edges.
 export function ringedSignSvg(mark) {
-    return svg('-7 -1 20 20', draw([dot(6, 6, 7)], WHITE) + disc(SIGNS[mark]));
+    const {colour, on, shape, glyph} = SIGNS[mark];
+    return svg('-7 -1 20 20', draw(shape, WHITE, 2) + draw(shape, colour) + draw(glyph, on));
 }
 
-// The logo alone, for a wallpaper that can have any colour: a thin white outline
-// keeps a dark logo apart from a dark one, a faint shade both from a light one.
-export function outlinedLogo(logo) {
-    const inner = logo.slice(logo.indexOf('<svg')).replace('<svg', '<svg x="0" y="0" width="24" height="24" overflow="visible"');
-    const line = (colour, opacity, width) => `<g stroke="${colour}" stroke-opacity="${opacity}" stroke-width="${width}" stroke-linejoin="round">${inner}</g>`;
-    return svg('-1.5 -1.5 27 27', `${line('#000000', 0.07, 3)}${line('#000000', 0.1, 2.2)}${line(WHITE, 1, 1.5)}${inner}`);
+// The logo with a narrow gap around the sign. The bar itself shows through, so
+// this works on any bar without knowing its colour.
+// All in pixels: size of the logo, x and y of the sign on it, sign its size.
+export function logoWithGap(logo, mark, {size, x, y, sign, gap = 1.5}) {
+    const unit = 24 / size, grid = sign / 12;
+    const inner = logo.slice(logo.indexOf('<svg'));
+    return svg('0 0 24 24', '<defs><mask id="gap" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><rect width="24" height="24" fill="#fff"/>' +
+        `<g transform="scale(${unit}) translate(${x} ${y}) scale(${grid})">${draw(SIGNS[mark].shape, '#000', 2 * gap / grid)}</g></mask></defs><g mask="url(#gap)">${inner}</g>`);
 }
 
 // The logo on a light rounded plate, for a notification: its colour differs
@@ -72,6 +76,5 @@ export function logoOnPlate(logo) {
         `<svg x="8" y="8" width="32" height="32" viewBox="0 0 24 24">${inner}</svg>`);
 }
 
-// Only the website uses these two: the disc without a ring, and the green check.
-export const signSvg = mark => svg('0 0 12 12', disc(SIGNS[mark]));
-export const checkSvg = () => svg('0 0 16 16', draw(SIGNS.done.glyph, GREEN));
+// Only the website uses this one: the check without its disc.
+export const checkSvg = () => svg('0 0 12 12', draw([line('M1.7 6.5L4.6 9.4L10.3 2.9', 2.1)], GREEN));

@@ -551,7 +551,7 @@ export function aggregateProvider(sessions) {
         state: top.state,
         // Seen by the user (Dismiss): keep showing, stop asking for attention.
         acknowledged: live.every(s => s.acknowledged || s.state === State.WORKING || s.state === State.IDLE),
-        // When the newest unseen attention began, or was repeated: a later one hops again.
+        // When the newest unseen attention began, or was repeated: a later one moves the icon again.
         attentionSince: Math.max(0, ...live.filter(s => !s.acknowledged &&
             (s.state === State.WAITING || s.state === State.COMPLETED || s.state === State.ERROR)).map(s => Math.max(s.since ?? 0, s.remindedAt ?? 0))),
         primary: top,
