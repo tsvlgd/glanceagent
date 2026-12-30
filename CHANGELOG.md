@@ -3,9 +3,11 @@
 ## 0.2.0 (unreleased)
 
 * An icon keeps hopping while an agent waits for your approval or an answer.
-* The icon shows what the agent needs: a padlock, a speech bubble or a red
-  triangle, and a green check that stays until you have seen the result.
-* The padlock and the speech bubble stay until you have answered or pressed
+* The icon opens into a coloured capsule that shows what the agent needs: a
+  padlock, a question mark or an exclamation mark, and a green check that stays
+  until you have seen the result. The clock does not move when it opens.
+* The icons in the top bar are larger and follow the height of your bar.
+* The padlock and the question mark stay until you have answered or pressed
   Dismiss, also when the window of the agent is already in front. A result or an error shows its sign
   there for about 10 seconds, without a hop or a notification.
 * The OpenCode logo can be seen on a dark top bar.

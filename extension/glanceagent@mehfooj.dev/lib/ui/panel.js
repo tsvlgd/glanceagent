@@ -4,12 +4,14 @@
 
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
+import Meta from 'gi://Meta';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 
 import {markFor, motionFor} from '../core/attention.js';
 import {isDarkBar} from '../core/bar.js';
+import {HOP, STEP, balance} from '../core/barsize.js';
 import {fitInside, monitorAt} from '../core/screens.js';
 import {isImpossible} from '../core/selfcheck.js';
 import {State} from '../core/model.js';
@@ -20,6 +22,8 @@ import {Motion, SAYINGS, popIn, popOut} from './motion.js';
 
 const DRAG_THRESHOLD = 6;
 const ROLE_PREFIX = 'ai-activity-monitor-';
+
+const themeContext = () => St.ThemeContext.get_for_stage(global.stage);
 
 class PanelIcon {
     constructor(provider, extensionDir, handlers) {
@@ -33,16 +37,28 @@ class PanelIcon {
         this.button.menu = null;
         this.button.add_style_class_name('aimon-panel-button');
         this.button.can_focus = false;
-        this.dot = new St.Widget({style_class: 'aimon-dot aimon-panel-dot', x_align: Clutter.ActorAlign.CENTER});
+        this.dot = new St.Widget({style_class: 'aimon-dot aimon-panel-dot', opacity: 0});
         // Sessions of this agent, beside the icon as on the desktop tile; only from two on.
-        this.count = new St.Label({style_class: 'aimon-panel-count', text: '', visible: false, y_align: Clutter.ActorAlign.CENTER});
+        this.count = new St.Label({style_class: 'aimon-panel-count', text: '', visible: false});
         const logo = name => (name ? extensionDir.get_child('icons').get_child(name) : null);
-        this.marked = new MarkedIcon(logo(info.icon), logo(info.iconOnDark), {dot: this.dot, count: this.count});
+        this.marked = new MarkedIcon(logo(info.icon), logo(info.iconOnDark), {
+            dot: this.dot, count: this.count, onWidth: () => handlers.width(),
+        });
         this.icon = this.marked.icon;
         this.button.add_child(this.marked.actor);
         // Both change with the theme, and the bar also with what is behind it.
-        this._barStyleId = Main.panel.connect('style-changed', () => this._syncBar());
+        this._barIds = [
+            Main.panel.connect('style-changed', () => this._syncBar()),
+            Main.panel.connect('notify::height', () => this._soon()),
+        ];
         this.button.connect('style-changed', () => this._syncBar());
+        this._scaleId = themeContext().connect('notify::scale-factor', () => this._soon());
+        // A label or a bubble under the icon follows it while it changes its width.
+        this.button.connect('notify::allocation', () => {
+            if (this.bubble.visible || this.tooltip.visible)
+                this._soon();
+        });
+        this._laterId = 0;
 
         this.tooltip = new St.BoxLayout({style_class: 'aimon-tooltip', visible: false, reactive: false});
         this._tipDot = new St.Widget({style_class: 'aimon-dot aimon-dot-small', y_align: Clutter.ActorAlign.CENTER});
@@ -60,7 +76,8 @@ class PanelIcon {
         this._bubbleTimer = 0;
         this._tipShown = false;
 
-        this._motion = new Motion(this.icon, 3);
+        this._motion = new Motion(this.icon, {work: STEP * themeContext().scale_factor, hop: HOP * themeContext().scale_factor});
+        this._syncSize();
         this._state = null;
         this._attentionSince = 0;
         this._suppressTip = false;
@@ -120,8 +137,7 @@ class PanelIcon {
             this._state = agg.state;
         }
         this._tipDot.style_class = `aimon-dot aimon-dot-small aimon-${shownState(agg)}`;
-        this.count.text = agg.count > 1 ? String(agg.count) : '';
-        this.count.visible = agg.count > 1;
+        this.marked.setCount(agg.count);
         this._tipLabel.text = hoverPhrase(agg);
         this.button.accessible_name = this._tipLabel.text;
         this._syncTooltip();
@@ -134,6 +150,29 @@ class PanelIcon {
             this.marked.setDarkBar(isDarkBar(Main.panel.get_theme_node().get_background_color(),
                 this.button.get_theme_node().get_foreground_color()));
         }
+    }
+
+    // Before the next frame, once: sizes must not change while the shell is
+    // giving everything its place.
+    _soon() {
+        this._laterId ||= global.compositor.get_laters().add(Meta.LaterType.BEFORE_REDRAW, () => {
+            this._laterId = 0;
+            this._syncSize();
+            for (const label of [this.bubble, this.tooltip].filter(l => l.visible))
+                this._below(label);
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _syncSize() {
+        const {height} = Main.panel;
+        const {scale_factor: scale} = themeContext();
+        if (!height || (height === this._barHeight && scale === this._barScale))
+            return;
+        this._barHeight = height;
+        this._barScale = scale;
+        this.marked.setBar(height);
+        this._motion.resize({work: STEP * scale, hop: HOP * scale});
     }
 
     // Held by the pointer: no hover label, and an endless hop waits.
@@ -186,7 +225,12 @@ class PanelIcon {
     destroy() {
         this._motion.destroy();
         this.marked.destroy();
-        Main.panel.disconnect(this._barStyleId);
+        for (const id of this._barIds)
+            Main.panel.disconnect(id);
+        themeContext().disconnect(this._scaleId);
+        if (this._laterId)
+            global.compositor.get_laters().remove(this._laterId);
+        this._laterId = 0;
         if (this._bubbleTimer)
             GLib.source_remove(this._bubbleTimer);
         this._bubbleTimer = 0;
@@ -214,7 +258,10 @@ export class PanelIndicators {
             press: (i, e) => this._onPress(i, e),
             motion: (i, e) => this._onMotion(i, e),
             release: (i, e) => this._onRelease(i, e),
+            width: () => this._syncBalance(),
         };
+        // Empty room beside the clock, in the bar only while it is needed.
+        this._room = new Clutter.Actor({name: 'glanceagent-room'});
     }
 
     // placement: {provider: {box: 'left'|'center'|'right', index}}
@@ -222,6 +269,7 @@ export class PanelIndicators {
         this._placement = placement && typeof placement === 'object' ? placement : {};
         for (const icon of this._icons.values())
             this._place(icon);
+        this._syncBalance();
     }
 
     iconFor(provider) {
@@ -256,6 +304,7 @@ export class PanelIndicators {
             c.get_parent()?.remove_child(c);
             box.add_child(c);
         }
+        this._takeRoomOut(); // it must not count as a place
         const n = box.get_n_children();
         const index = saved ? saved.index : this._defaultIndex(icon.provider);
         box.set_child_at_index(c, Math.max(0, Math.min(index, n - 1)));
@@ -283,6 +332,32 @@ export class PanelIndicators {
                 this._place(icon);
             }
             icon.update(agg, {animate});
+        }
+        this._syncBalance();
+    }
+
+    _takeRoomOut() {
+        this._room.get_parent()?.remove_child(this._room);
+    }
+
+    // A capsule beside the clock would push it aside. As much room on its other
+    // side keeps it where it is.
+    _syncBalance() {
+        const {center} = panelBoxes();
+        if (!center)
+            return;
+        const extra = new Map(this.icons.map(i => [i.container, i.marked.extra]));
+        const others = center.get_children().filter(c => c !== this._room);
+        const {before, after} = balance(others, Main.panel.statusArea.dateMenu?.container, extra);
+        if (!before && !after) {
+            this._takeRoomOut();
+            return;
+        }
+        this._room.width = before + after;
+        const index = before ? 0 : others.length;
+        if (this._room.get_parent() !== center || center.get_children().indexOf(this._room) !== index) {
+            this._takeRoomOut();
+            center.insert_child_at_index(this._room, index);
         }
     }
 
@@ -351,14 +426,15 @@ export class PanelIndicators {
         const NEAR_CLOCK = 160;
         const name = x < cl - NEAR_CLOCK ? 'left' : x > cr + NEAR_CLOCK ? 'right' : 'center';
         const box = boxes[name];
+        const children = box.get_children().filter(c => c !== this._room);
         let index = 0;
-        for (const child of box.get_children()) {
+        for (const child of children) {
             if (child === dragged || !child.visible)
                 continue;
             const [chx] = child.get_transformed_position();
             const [chw] = child.get_transformed_size();
             if (x > chx + chw / 2)
-                index = box.get_children().indexOf(child) + 1;
+                index = children.indexOf(child) + 1;
         }
         // Never before the workspace indicator.
         if (name === 'left') {
@@ -384,6 +460,7 @@ export class PanelIndicators {
         const c = icon.container;
         const target = this._dropTarget(x, c);
         c.translation_x = 0;
+        this._takeRoomOut();
         const from = c.get_parent();
         let index = target.index;
         if (from === target.box && from.get_children().indexOf(c) < index)
@@ -391,6 +468,7 @@ export class PanelIndicators {
         from?.remove_child(c);
         target.box.insert_child_at_index(c, Math.min(index, target.box.get_n_children()));
         this._placement = {...this._placement, [icon.provider]: {box: target.name, index: target.box.get_children().indexOf(c)}};
+        this._syncBalance();
         this._cb.onPlaced?.(this._placement);
         return Clutter.EVENT_STOP;
     }
@@ -401,5 +479,6 @@ export class PanelIndicators {
         for (const icon of this._icons.values())
             icon.destroy();
         this._icons.clear();
+        this._room.destroy();
     }
 }

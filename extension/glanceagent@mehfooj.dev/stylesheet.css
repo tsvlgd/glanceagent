@@ -133,23 +133,18 @@
   box-shadow: 0 3px 10px rgba(20, 24, 32, 0.25);
 }
 
-/* Top bar icons: charcoal glyph with the state dot underneath. */
+/* Top bar icons. Sizes and places come from the height of the bar
+   (lib/core/barsize.js), the colours of the capsule from lib/core/markart.js. */
 .aimon-panel-button { -natural-hpadding: 6px; -minimum-hpadding: 4px; }
-.aimon-panel-box { spacing: 2px; padding-top: 2px; }
 .aimon-panel-icon { color: #2b303b; }
 /* No colour of its own: it follows the bar text, light or dark. */
-.aimon-panel-count { font-size: 10px; font-weight: 700; padding-left: 3px; }
+.aimon-panel-count { font-weight: 700; }
 .aimon-panel-dot { width: 4px; height: 4px; border-radius: 2px; }
-/* Around the icon of a finished agent. Solid and light on every bar, so logo,
-   check and number read on it whatever the bar looks like. Not see through:
-   some graphics cards show darker blocks in a see through area this large. */
-.aimon-done-pill {
-  height: 24px;
-  border-radius: 13px;
-  border: 1px solid #1F8A4C;
-  background-color: #DCF1E5;
-}
-.aimon-panel-count-done { color: #20242C; }
+/* Solid on every bar, so that logo, sign and number read on it whatever the bar
+   looks like. Not see through: some graphics cards show darker blocks in a see
+   through area this large. */
+.aimon-capsule { border-radius: 99px; }
+.aimon-plate { border-radius: 99px; background-color: #FFFFFF; }
 
 /* Provider tiles in their original colours (see the design mockup). */
 .aimon-tile-claude {

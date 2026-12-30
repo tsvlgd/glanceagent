@@ -2,7 +2,7 @@
 //
 // Working can last for many minutes, and every step makes the shell draw a
 // frame, with the whole top bar in it. So there are about six steps a second,
-// and none of them is spent on a move of less than a pixel.
+// and one that moves nothing draws nothing: all moves are whole pixels.
 
 export const STEP_MS = 160;
 const STEPS_UP = 3;

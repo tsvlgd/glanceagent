@@ -1,8 +1,9 @@
-// The mark that shows what an agent needs, on its top bar icon and its desktop
-// tile. Which one is decided in lib/core/attention.js, how it looks in
-// lib/core/markart.js.
+// The sign that shows what an agent needs: a capsule around its top bar icon, a
+// disc in the corner of its desktop tile. Which one is decided in
+// lib/core/attention.js, how it looks in lib/core/markart.js, and the sizes in the
+// bar in lib/core/barsize.js.
 //
-// Marks are still. They appear and leave with one short animation, or at once
+// Signs are still. They appear and leave with one short animation, or at once
 // when motion is off. Plain images only: no shaders and no offscreen effects.
 
 import Clutter from 'gi://Clutter';
@@ -10,142 +11,115 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import St from 'gi://St';
 
-import {checkSvg, logoWithGap, ringedSignSvg, signSvg} from '../core/markart.js';
-import {boxLayout} from './compat.js';
+import {between, capsulePlaces, plainPlaces, signX, sizesFor} from '../core/barsize.js';
+import {SIGNS, glyphSvg, ringedSignSvg} from '../core/markart.js';
 
 const SHOW_MS = 160;
-const LOGO = 22;
-const SIGN = 12;
-// Top right corner of the logo, reaching out of it by this much.
-const OUT = 2;
-const TILE_SIGN = 24;
+// The disc is 14 of the 20 parts of its image: 22 pixels.
+const TILE_SIGN = 32;
 const TILE_OUT = 6;
-// Space that makes room for the pill: before the logo, the check, at the end.
-const PILL = {before: 4, check: 18, after: 5};
-const CHECK = 13;
-// The logo sits higher than the middle, over the dot; in the pill it is centred.
-const PILL_DROP = 2;
 
-const scaled = px => px * St.ThemeContext.get_for_stage(global.stage).scale_factor;
+const scale = () => St.ThemeContext.get_for_stage(global.stage).scale_factor;
 const image = text => Gio.BytesIcon.new(new GLib.Bytes(new TextEncoder().encode(text)));
 
-function ease(actor, props, animate, onStopped = () => {}) {
-    actor.ease({...props, duration: animate ? SHOW_MS : 0, mode: Clutter.AnimationMode.EASE_OUT_QUAD, onStopped});
-}
-
-// Fades one actor in and out, and hides it while it is out.
-class Fading {
-    constructor(actor) {
-        this.actor = actor;
-        this.shown = false;
-        actor.visible = false;
-        actor.opacity = 0;
-    }
-
-    set(shown, animate) {
-        if (shown === this.shown)
-            return;
-        this.shown = shown;
-        if (shown)
-            this.actor.visible = true;
-        ease(this.actor, {opacity: shown ? 255 : 0}, animate, () => {
-            this.actor.visible = this.shown;
-        });
-    }
-
-    destroy() {
-        this.actor.remove_all_transitions();
-    }
-}
-
-// A sign in the top right corner of the actor it is added to (a BinLayout).
-class Sign extends Fading {
-    constructor(size, out, draw) {
-        super(new St.Icon({icon_size: size, style_class: 'aimon-mark', x_expand: true, y_expand: true,
-            x_align: Clutter.ActorAlign.END, y_align: Clutter.ActorAlign.START}));
-        this._out = out;
-        this._draw = draw;
-        this._mark = null;
-    }
-
-    show(mark, animate) {
-        if (mark && mark !== this._mark)
-            this.actor.gicon = image(this._draw(mark));
-        this._mark = mark ?? this._mark;
-        this.actor.translation_x = scaled(this._out);
-        this.actor.translation_y = -scaled(this._out);
-        this.set(Boolean(mark), animate);
-    }
-}
-
+// A sign in the top right corner of a tile (a BinLayout).
 export class TileMark {
     constructor(tile) {
-        this._sign = new Sign(TILE_SIGN, TILE_OUT, ringedSignSvg);
-        tile.add_child(this._sign.actor);
         this.mark = null;
+        this._icon = new St.Icon({icon_size: TILE_SIGN, style_class: 'aimon-mark', visible: false, opacity: 0,
+            x_expand: true, y_expand: true, x_align: Clutter.ActorAlign.END, y_align: Clutter.ActorAlign.START});
+        tile.add_child(this._icon);
     }
 
     set(mark, {animate}) {
+        if (mark === this.mark)
+            return;
         this.mark = mark;
-        this._sign.show(mark, animate);
+        if (mark) {
+            this._icon.gicon = image(ringedSignSvg(mark));
+            this._icon.translation_x = TILE_OUT * scale();
+            this._icon.translation_y = -TILE_OUT * scale();
+            this._icon.visible = true;
+        }
+        this._icon.ease({
+            opacity: mark ? 255 : 0, duration: animate ? SHOW_MS : 0, mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+            onStopped: () => {
+                this._icon.visible = this.mark !== null;
+            },
+        });
     }
 
+    // Before the actors go: a running animation must not end on a dead one.
     destroy() {
-        this._sign.destroy();
+        this._icon.remove_all_transitions();
     }
 }
 
-// The content of one top bar button: the logo over its state dot, the number
-// of sessions, a sign for a need and a pill around it all for a result.
+// The content of one top bar button: the logo over its state dot, or in a capsule
+// with a sign, and the number of sessions.
 export class MarkedIcon {
     // logo: a Gio.File, or null for an agent without one. logoOnDark: its version
-    // for a dark bar, or null when the usual one is fine there.
-    constructor(logo, logoOnDark, {dot, count}) {
+    // for a dark bar, or null when the usual one is fine there. onWidth(): the
+    // width has changed, also at every step of the animation.
+    constructor(logo, logoOnDark, {dot, count, onWidth}) {
         this.mark = null;
         this._file = logo;
         this._fileOnDark = logoOnDark;
         this._dark = false;
         this._dot = dot;
         this._count = count;
-        this._plain = logo ? Gio.FileIcon.new(logo) : new Gio.ThemedIcon({name: 'utilities-terminal-symbolic'});
-        this._gaps = new Map();
-        this._logo = new St.Icon({gicon: this._plain, fallback_gicon: this._plain, style_class: 'aimon-panel-icon', icon_size: LOGO});
-        this._sign = new Sign(SIGN, OUT, signSvg);
-        // Logo and sign hop together.
-        this.icon = new St.Widget({layout_manager: new Clutter.BinLayout(), x_align: Clutter.ActorAlign.CENTER});
-        this.icon.add_child(this._logo);
-        this.icon.add_child(this._sign.actor);
+        this._onWidth = onWidth;
+        this._sizes = null;
+        this._width = 0;
+        this._now = null; // the places in use, and those the animation left from
+        this._from = null;
 
-        this._column = boxLayout({vertical: true, y_align: Clutter.ActorAlign.CENTER, style_class: 'aimon-panel-box'});
-        this._column.add_child(this.icon);
-        this._column.add_child(dot);
-        this._check = new Fading(new St.Icon({gicon: image(checkSvg()), icon_size: CHECK, style_class: 'aimon-mark'}));
-        // Room for the pill. These have nothing to draw themselves, so a width
-        // of zero on the way in and out is harmless.
-        this._room = Object.entries(PILL).map(([name, width]) => ({
-            width, actor: new Clutter.Actor({visible: false, width: 0, y_align: Clutter.ActorAlign.CENTER, name}),
-        }));
-        const [before, check, after] = this._room.map(r => r.actor);
-        check.add_child(this._check.actor);
-        const row = boxLayout({vertical: false, style_class: 'aimon-panel-row'});
-        for (const child of [before, this._column, check, count, after])
-            row.add_child(child);
+        const fallback = new Gio.ThemedIcon({name: 'utilities-terminal-symbolic'});
+        this._capsule = new St.Widget({style_class: 'aimon-capsule', visible: false});
+        this._plate = new St.Widget({style_class: 'aimon-plate', visible: false});
+        this._logo = new St.Icon({gicon: fallback, fallback_gicon: fallback, style_class: 'aimon-panel-icon'});
+        this._sign = new St.Icon({style_class: 'aimon-mark', visible: false});
+        // Everything but the dot moves with the icon.
+        this.icon = new St.Widget();
+        for (const child of [this._capsule, this._plate, this._logo, this._sign, count])
+            this.icon.add_child(child);
+        // Everything has a fixed place, so that no theme can shift or squeeze it.
+        this.actor = new St.Widget({x_expand: false});
+        this.actor.add_child(this.icon);
+        this.actor.add_child(dot);
+        this._showLogo();
 
-        this._pill = new Fading(new St.Widget({style_class: 'aimon-done-pill', x_expand: true, y_align: Clutter.ActorAlign.CENTER}));
-        // The pill is as wide as this actor, which must not grow because of it.
-        this.actor = new St.Widget({layout_manager: new Clutter.BinLayout(), x_expand: false, y_align: Clutter.ActorAlign.CENTER});
-        this.actor.add_child(this._pill.actor);
-        this.actor.add_child(row);
+        // Runs once per change and never repeats (see motion.js). One clock for
+        // all parts, in whole pixels, so that nothing beside the icon trembles.
+        this._timeline = new Clutter.Timeline({actor: this.actor, duration: SHOW_MS, progress_mode: Clutter.AnimationMode.EASE_OUT_QUAD});
+        this._timelineIds = [
+            this._timeline.connect('new-frame', () => this._place(between(this._from, this._goal(), this._timeline.get_progress()))),
+            this._timeline.connect('completed', () => this._place(this._goal())),
+        ];
+        // Out of sight it would wait: be ready for when the bar is back.
+        this._mappedId = this.actor.connect('notify::mapped', () => {
+            if (!this.actor.mapped && this._timeline.is_playing())
+                this._finish();
+        });
     }
 
     // For the test harness: what is really on screen.
     get shown() {
-        return {sign: this._sign.actor.visible, pill: this._pill.actor.visible, dot: this._dot.opacity > 0};
+        return {capsule: this._capsule.visible, dot: this._dot.opacity > 0};
+    }
+
+    get parts() {
+        return {capsule: this._capsule, plate: this._plate, logo: this._logo, sign: this._sign, dot: this._dot, count: this._count};
     }
 
     // The logo file in use (test harness only).
     get logo() {
         return this._current()?.get_basename() ?? null;
+    }
+
+    // Screen pixels beyond a single plain logo.
+    get extra() {
+        return this._now ? this._width - this._sizes.logo * scale() : 0;
     }
 
     setDarkBar(dark) {
@@ -155,76 +129,127 @@ export class MarkedIcon {
         this._showLogo();
     }
 
+    // height: of the bar, in screen pixels.
+    setBar(height) {
+        const s = sizesFor(height / scale());
+        this._sizes = s;
+        this._capsule.style = this._capsuleStyle();
+        this._sign.icon_size = s.sign;
+        this._showCount();
+        this._finish();
+        return s;
+    }
+
+    setCount(count) {
+        const text = count > 1 ? String(count) : '';
+        if (text === this._count.text)
+            return;
+        this._count.text = text;
+        this._count.visible = Boolean(text);
+        this._finish();
+    }
+
     set(mark, {animate}) {
         if (mark === this.mark)
             return;
-        const done = mark === 'done';
-        const wasDone = this.mark === 'done';
+        const was = this.mark;
         this.mark = mark;
-        const sign = done ? null : mark;
         this._showLogo();
-        this._sign.show(sign, animate);
-        // The dot keeps its place, so nothing moves when a sign comes or goes.
-        this._dot.opacity = mark ? 0 : 255;
-        if (done !== wasDone)
-            this._setPill(done, animate);
+        this._showCount();
+        if (mark) {
+            this._sign.gicon = image(glyphSvg(mark));
+            this._capsule.style = this._capsuleStyle();
+        }
+        if (Boolean(mark) === Boolean(was))
+            return; // another sign in the same capsule
+        this._timeline.stop();
+        if (!animate || !this._now || !this.actor.mapped) {
+            this._finish();
+            return;
+        }
+        this._from = this._now;
+        this._timeline.rewind();
+        this._timeline.start();
     }
 
-    _setPill(on, animate) {
-        this._pill.set(on, animate);
-        if (on)
-            this._count.add_style_class_name('aimon-panel-count-done');
-        else
-            this._count.remove_style_class_name('aimon-panel-count-done');
-        this._check.actor.set_position(scaled(4), 0);
-        this._check.set(on, animate);
-        ease(this._column, {translation_y: on ? scaled(PILL_DROP) : 0}, animate);
-        for (const {actor, width} of this._room) {
-            const end = on ? scaled(width) : 0;
-            if (on)
-                actor.visible = true;
-            ease(actor, {width: end}, animate, () => {
-                if ((this.mark === 'done') !== on)
-                    return; // turned round on the way
-                actor.width = end;
-                actor.visible = on;
-            });
+    _capsuleStyle() {
+        return this.mark ? `background-color: ${SIGNS[this.mark].colour};` : this._capsule.style;
+    }
+
+    _showCount() {
+        if (this._sizes)
+            this._count.style = `font-size: ${this._sizes.number}px;${this.mark ? ` color: ${SIGNS[this.mark].on};` : ''}`;
+    }
+
+    _goal() {
+        const number = this._count.text ? Math.ceil(this._count.get_preferred_width(-1)[1] / scale()) : 0;
+        return (this.mark ? capsulePlaces : plainPlaces)(this._sizes, number);
+    }
+
+    _finish() {
+        this._timeline.stop();
+        if (this._sizes)
+            this._place(this._goal());
+    }
+
+    _place(p) {
+        const s = this._sizes, k = scale();
+        const px = v => Math.round(v * k);
+        const box = (actor, x, y, w, h) => {
+            actor.set_position(px(x), px(y));
+            actor.set_size(px(w), px(h));
+        };
+        this._now = p;
+        const open = p.open > 0;
+        for (const actor of [this._capsule, this._plate, this._sign])
+            actor.visible = open;
+        const middle = p.logoY + p.logo / 2;
+        if (open) {
+            const shade = Math.round(255 * Math.min(1, 2 * p.open));
+            box(this._capsule, 0, s.capsuleTop, p.width, s.capsule);
+            this._capsule.opacity = shade;
+            box(this._plate, p.logoX + (p.logo - s.plate) / 2, middle - s.plate / 2, s.plate, s.plate);
+            this._plate.opacity = shade;
+            this._sign.set_position(px(signX(s)), px(s.capsuleTop + (s.capsule - s.sign) / 2));
+            // Not before the capsule has reached it.
+            this._sign.opacity = Math.round(255 * Math.max(0, 4 * p.open - 3));
+        }
+        // Drawn at the size it ends with, so that it is sharp there.
+        const size = this.mark ? s.plateLogo : s.logo;
+        this._logo.icon_size = size;
+        this._logo.set_scale(p.logo / size, p.logo / size);
+        this._logo.set_position(px(p.logoX), px(p.logoY));
+        // The dot is there only while there is no sign.
+        this._dot.set_position(px((s.logo - s.dot) / 2), px(s.dotTop));
+        this._dot.opacity = this.mark ? 0 : 255;
+        if (this._count.text) {
+            const [, high] = this._count.get_preferred_height(-1);
+            this._count.set_position(px(p.numberX), Math.round(px(middle) - high / 2));
+        }
+        const width = px(p.width);
+        if (width !== this._width) {
+            this._width = width;
+            this.actor.width = width;
+            this._onWidth();
         }
     }
 
-    // The done pill is light on every bar, so the usual logo belongs on it.
+    // The plate is white on every bar, so the usual logo belongs on it.
     _current() {
-        return this._dark && this.mark !== 'done' && this._fileOnDark ? this._fileOnDark : this._file;
+        return this._dark && !this.mark && this._fileOnDark ? this._fileOnDark : this._file;
     }
 
     _showLogo() {
         const file = this._current();
-        if (!file)
-            return; // the themed icon follows the text colour
-        const sign = this.mark === 'done' ? null : this.mark;
-        this._logo.gicon = sign ? this._withGap(file, sign) : Gio.FileIcon.new(file);
-    }
-
-    _withGap(file, sign) {
-        const key = `${file.get_basename()} ${sign}`;
-        if (!this._gaps.has(key)) {
-            let icon = Gio.FileIcon.new(file);
-            try {
-                const [, bytes] = file.load_contents(null);
-                icon = image(logoWithGap(new TextDecoder().decode(bytes), sign, {size: LOGO, x: LOGO - SIGN + OUT, y: -OUT}));
-            } catch (e) {
-                console.warn(`GlanceAgent: cannot read ${file.get_path()}: ${e.message}`);
-            }
-            this._gaps.set(key, icon);
-        }
-        return this._gaps.get(key);
+        if (file)
+            this._logo.gicon = Gio.FileIcon.new(file);
     }
 
     // Before the actors go: a running animation must not end on a dead one.
     destroy() {
-        for (const fading of [this._sign, this._pill, this._check])
-            fading.destroy();
-        for (const actor of [this._column, ...this._room.map(r => r.actor)])
-            actor.remove_all_transitions();
+        this._timeline.stop();
+        for (const id of this._timelineIds)
+            this._timeline.disconnect(id);
+        this.actor.disconnect(this._mappedId);
     }
 }

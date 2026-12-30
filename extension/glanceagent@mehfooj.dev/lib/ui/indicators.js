@@ -131,7 +131,7 @@ class ProviderTile {
 
         this._state = null;
         this._attentionSince = 0;
-        this._motion = new Motion(this.button, 4);
+        this._motion = new Motion(this.button, {work: 4, hop: 6});
         this._shown = true;
         this._suppressTip = false;
     }

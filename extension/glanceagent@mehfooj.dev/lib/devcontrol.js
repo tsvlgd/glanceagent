@@ -18,6 +18,8 @@ export class DevControl {
         this._offset = 0;
         this._frames = 0;
         this._framesId = 0;
+        this._clockId = 0;
+        this._clockAt = [];
         GLib.file_set_contents(path, '');
         GLib.file_set_contents(`${path}.log`, '');
         this._monitor = Gio.File.new_for_path(path).monitor_file(Gio.FileMonitorFlags.NONE, null);
@@ -164,9 +166,14 @@ export class DevControl {
                 result = {dnd: args[0]};
                 break;
             case 'bar':
-                // bar <css colour>: another theme's top bar; without one, the real theme again.
-                Main.panel.style = args[0] ? `background-color: ${args[0]};` : null;
+                // bar <css colour> [height]: another theme's top bar; without them, the real theme again.
+                Main.panel.style = args[0] ? `background-color: ${args[0]};${args[1] ? ` height: ${args[1]}px;` : ''}` : null;
                 result = {bar: args[0] ?? null};
+                break;
+            case 'scale':
+                // scale <1 or 2>: everything drawn at that size, as on a sharper display.
+                St.ThemeContext.get_for_stage(global.stage).scale_factor = Number(args[0]);
+                result = {scale: args[0]};
                 break;
             case 'set':
                 // set <key> <gvariant text>, for example: set show-on 'always'
@@ -186,6 +193,13 @@ export class DevControl {
                 // Frames drawn since the first call.
                 this._framesId ||= global.stage.connect('after-paint', () => this._frames++);
                 result = {frames: this._frames};
+                break;
+            case 'clock':
+                // Where the clock was drawn since the last call: its middle, lowest and highest.
+                this._clockId ||= global.stage.connect('after-paint', () => this._seeClock());
+                this._seeClock();
+                result = {from: Math.min(...this._clockAt), to: Math.max(...this._clockAt), seen: this._clockAt.length};
+                this._clockAt = [];
                 break;
             case 'stall':
                 // stall <ms>: the shell hangs, as it does on a busy computer.
@@ -214,7 +228,15 @@ export class DevControl {
         this._log({cmd: line, focusBefore: before, focusAfter: this._focusTitle(), result});
     }
 
+    _seeClock() {
+        const clock = Main.panel.statusArea.dateMenu.container;
+        this._clockAt.push(clock.get_transformed_position()[0] + clock.get_transformed_size()[0] / 2);
+    }
+
     destroy() {
+        if (this._clockId)
+            global.stage.disconnect(this._clockId);
+        this._clockId = 0;
         if (this._framesId)
             global.stage.disconnect(this._framesId);
         this._framesId = 0;
