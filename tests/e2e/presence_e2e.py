@@ -90,7 +90,7 @@ def session_state(st, session):
 def settle(timeout=3):
     # The shell draws on its next idle after the store changed. Wait until two
     # reads in a row agree, instead of guessing how long a slow shell needs.
-    # Positions and hop counts move while an icon animates, so compare only
+    # Positions and beat counts move while an icon animates, so compare only
     # what the checks read: session states, the kind of motion, notifications.
     key = lambda st: (json.dumps([[g["provider"], g["state"], g["acknowledged"], g["sessions"]] for g in st["groups"]], sort_keys=True),
                       [(p["provider"], p["motion"]) for p in st["panel"]], notes(st))
@@ -123,25 +123,25 @@ def wait_for(ok, timeout=15):
         time.sleep(0.1)
     return False
 
-def hops_past(n):
-    # A hop and its rest take 0.75 s; a slow shell may need longer.
-    return wait_for(lambda st: panel(st)["motion"] == "ask" and panel(st)["hops"] >= n, 30)
+def beats_past(n):
+    # A beat takes 0.7 s; a slow shell may need longer.
+    return wait_for(lambda st: panel(st)["motion"] == "ask" and panel(st)["beats"] >= n, 30)
 
 def at_rest():
-    # Still, and with nothing left running: no timer, no animation, no new hop.
+    # Still, and with nothing left running: no timer, no animation, no new beat.
     if not wait_for(lambda st: panel(st)["motion"] == "none" and not panel(st)["moving"]):
         return False
-    hops = panel(state())["hops"]
+    beats = panel(state())["beats"]
     time.sleep(1.5)
     st = panel(state())
-    return st["hops"] == hops and not st["moving"]
+    return st["beats"] == beats and not st["moving"]
 
 def shows(mark, words):
-    # The mark is on screen (the capsule, never with the state dot), the
+    # The mark is on screen (never with the state dot), the
     # desktop tile has the same one, and the icon's name says it in words.
     def ok(st):
         p = panel(st)
-        on = {"capsule": mark is not None, "dot": mark is None}
+        on = {"sign": mark is not None, "dot": mark is None}
         t = next((t for t in st["tiles"] if t["provider"] == "claude-code"), p)
         return p["mark"] == t["mark"] == mark and p["shown"] == on and words in p["name"]
     return wait_for(ok, 6)
@@ -204,7 +204,7 @@ emit(ED, "prompt", detail="x", pid=PID[ED], title=TITLE[ED]); wait_state(ED, "wo
 for kind, mark, words in (("permission", "approval", "Needs your approval"), ("input_needed", "question", "Waiting for your input")):
     emit(ED, kind, detail="Approve: Bash", request=mark, title=TITLE[ED]); wait_state(ED, "waiting")
     check(f"W editor in front: {mark} shows its sign", shows(mark, words), panel(state()))
-    check(f"W editor in front: {mark} brings no hop, bubble or notification", quiet(state()), [panel(state()), state()["notifications"]])
+    check(f"W editor in front: {mark} brings no motion, bubble or notification", quiet(state()), [panel(state()), state()["notifications"]])
     check(f"W editor in front: {mark} needs no timer", not state()["attentionTimer"], state()["attentionTimer"])
     emit(ED, "permission_resolved", request=mark); wait_state(ED, "working")
     check(f"W {mark} answered: the dot is back", shows(None, "Streaming"), panel(state()))
@@ -212,7 +212,7 @@ for kind, mark, words in (("turn_complete", "done", "Completed"), ("turn_error",
     began = time.time()
     turn(ED, kind)
     check(f"W editor in front: {mark} shows its sign", shows(mark, words), panel(state()))
-    check(f"W editor in front: {mark} brings no hop, bubble or notification", quiet(state()), [panel(state()), state()["notifications"]])
+    check(f"W editor in front: {mark} brings no motion, bubble or notification", quiet(state()), [panel(state()), state()["notifications"]])
     gone = wait_for(lambda st: panel(st)["mark"] is None, 20)
     check(f"W {mark}: the sign goes after 10 seconds, not before", gone and time.time() - began >= 10, (time.time() - began, panel(state())))
     check(f"W {mark}: the dot is back, and no timer is left", shows(None, words) and not state()["attentionTimer"], [panel(state()), state()["attentionTimer"]])
@@ -236,16 +236,16 @@ check("A watching tab: no bounce on approval", panel(st)["motion"] == "none", pa
 check("A watching tab: the padlock shows", shows("approval", "Needs your approval"), panel(state()))
 resolve(S1)
 
-# B. Other Claude tab active in the same window: notify and hop until it is seen.
+# B. Other Claude tab active in the same window: notify and beat until it is seen.
 set_title("org.test.Terminal", f"{STAR} {T2}")
 ctl("tray-clear"); time.sleep(0.2); base = notes(state())
 emit(S1, "permission", detail="Approve: Bash", title=T1)
 wait_state(S1, "waiting")
 st = state()
 check("B other tab: approval notifies", notes(st) == base + 1, st["notifications"])
-check("B other tab: asks with the endless hop", panel(st)["motion"] == "ask", panel(st))
+check("B other tab: asks with the endless beat", panel(st)["motion"] == "ask", panel(st))
 check("B approval: the icon shows the padlock", shows("approval", "Needs your approval"), panel(state()))
-check("B approval: still hopping well after four", hops_past(8), panel(state()))
+check("B approval: still beating well after four", beats_past(8), panel(state()))
 
 # C. Switching to the session's tab counts as seeing it: notification withdrawn.
 set_title("org.test.Terminal", f"{SPIN} {T1}")
@@ -266,17 +266,17 @@ turn(S1)
 st = state()
 check("D other app: completion notifies", notes(st) == base + 1, st["notifications"])
 check("D other app: bounces", panel(st)["motion"] == "attention", panel(st))
-wait_for(lambda st: panel(st)["hops"] >= 4)
+wait_for(lambda st: panel(st)["beats"] >= 4)
 time.sleep(1.5)
-check("D result: exactly 4 hops, then rest", panel(state())["hops"] == 4 and not panel(state())["moving"], panel(state()))
-check("D result: the capsule is still there after the hops", shows("done", "Completed") and panel(state())["rect"]["w"] > narrow, (narrow, panel(state())))
+check("D result: exactly 4 beats, then rest", panel(state())["beats"] == 4 and not panel(state())["moving"], panel(state()))
+check("D result: the check is still there after the beats, the icon no wider", shows("done", "Completed") and panel(state())["rect"]["w"] == narrow, (narrow, panel(state())))
 arrived = time.time()
 focus(T1)  # back to the terminal, still on s1's tab: seen
 settle()
 st = state()
 gone = wait_for(lambda st: panel(st)["mark"] is None)
-check("D seen: the capsule goes after 2 seconds, not at once", gone and time.time() - arrived >= 2, (time.time() - arrived, panel(state())))
-check("D seen: the capsule is gone, the icon as narrow as before", shows(None, "Completed") and wait_for(lambda st: panel(st)["rect"]["w"] == narrow, 4), (narrow, panel(state())))
+check("D seen: the check goes after 2 seconds, not at once", gone and time.time() - arrived >= 2, (time.time() - arrived, panel(state())))
+check("D seen: the dot is back", shows(None, "Completed"), panel(state()))
 check("D back to window on that tab: withdrawn", notes(st) == base, st["notifications"])
 
 # E. Watching s2's tab while s1 asks: s1 still notifies, s2 stays quiet.
@@ -330,23 +330,23 @@ time.sleep(1)
 emit(S2, "session_end", reason="other")
 check("H one session left: no number", wait_count(None), panel(state()))
 
-# I. A question nobody answers hops on; after a while its bubble comes back,
+# I. A question nobody answers beats on; after a while its bubble comes back,
 # but there is no second notification.
 focus("notes.txt")
 ctl("tray-clear"); time.sleep(0.2); base = notes(state())
 emit(S1, "prompt", detail="x", pid=PID[S1], title=T1); wait_state(S1, "working")
 emit(S1, "permission", detail="Approve: first", request="r1", title=T1); wait_state(S1, "waiting")
 check("I bubble goes away after a few seconds", wait_for(lambda st: not panel(st)["bubble"]), panel(state()))
-hops = panel(state())["hops"]
+beats = panel(state())["beats"]
 ctl("timing", "4", "20")
 check("I reminder: the bubble is back", wait_for(lambda st: panel(st)["bubble"] == "need you!"), panel(state()))
-check("I reminder: the hopping went on", panel(state())["hops"] >= hops and hops_past(hops + 3), (hops, panel(state())))
+check("I reminder: the beating went on", panel(state())["beats"] >= beats and beats_past(beats + 3), (beats, panel(state())))
 check("I reminder: no second notification", notes(state()) == base + 1, state()["notifications"])
 ctl("timing", "60", "20")
 ctl("set", "animate-working", "false")
 check("I motion switched off: icon still", at_rest(), panel(state()))
 ctl("set", "animate-working", "true")
-check("I motion switched on: hops again", hops_past(1), panel(state()))
+check("I motion switched on: beats again", beats_past(1), panel(state()))
 
 # J. Two requests wait: the notification names the one that is open now.
 def bodies(st):
@@ -388,7 +388,7 @@ emit(S1, "permission", detail="Approve: at once", request="m-next", title=T1)
 check("M the next approval right after: shown", banner("needs your approval"), state()["banner"])
 emit(S1, "permission_resolved", request="m-next"); wait_state(S1, "working")
 
-# K. The other ways out of the hopping: an answer, and Dismiss. The desktop
+# K. The other ways out of the beating: an answer, and Dismiss. The desktop
 # tile does the same as the icon, and neither moves where nobody can see it.
 def tile(st):
     return next((t for t in st["tiles"] if t["provider"] == "claude-code"), None)
@@ -396,25 +396,28 @@ def tile(st):
 focus("notes.txt")
 ctl("set", "show-on", "'always'")
 emit(S1, "permission", detail="Approve: third", request="r3", title=T1); wait_state(S1, "waiting")
-check("K tile and icon: both still hopping well after four", hops_past(6) and wait_for(lambda st: tile(st)["hops"] >= 6), tile(state()))
+check("K tile and icon: both still beating well after four", beats_past(6) and wait_for(lambda st: tile(st)["beats"] >= 6), tile(state()))
 def on_corner(st):
     area, logo, sign = (tile(st)["parts"][n] for n in ("area", "logo", "sign"))
-    # The disc is the top right 14 of the 20 parts of its image. It leaves the middle of the logo free.
-    left, bottom = sign["x"] + sign["w"] * 0.35, sign["y"] + sign["h"] * 0.7
-    return (area["w"] >= 44 and logo["w"] == area["w"] and sign["visible"] and left > logo["x"] + logo["w"] / 2
-            and bottom < logo["y"] + logo["h"] / 2 and sign["x"] + sign["w"] > logo["x"] + logo["w"])
-check("K tile: the logo fills it, the sign is on its corner", wait_for(on_corner, 4), tile(state())["parts"])
+    middle = lambda r: (r["x"] + r["w"] / 2, r["y"] + r["h"] / 2)
+    same = all(abs(a - b) <= 1 for a, b in zip(middle(area), middle(logo)))
+    # The sign is 12 of the 20 parts of its image, one from the top and the right.
+    left, bottom = sign["x"] + sign["w"] * 0.35, sign["y"] + sign["h"] * 0.65
+    size = 2 * int(st["barRect"]["h"] * 0.45 + 0.5)
+    return (logo["w"] == size and area["w"] >= size * 1.4 and same and sign["visible"] and left > middle(logo)[0]
+            and bottom < middle(logo)[1] and sign["x"] + sign["w"] > area["x"] + area["w"])
+check("K desktop: the logo as large as in the bar, in the middle of its square, the sign on the corner", wait_for(on_corner, 6), (state()["barRect"], tile(state())["parts"]))
 ctl("fullscreen")
 check("K fullscreen: nothing runs unseen", wait_for(lambda st: not panel(st)["moving"] and not tile(st)["moving"]), [panel(state()), tile(state())])
-paused = [panel(state())["hops"], tile(state())["hops"]]
+paused = [panel(state())["beats"], tile(state())["beats"]]
 time.sleep(2)
-check("K fullscreen: both wait", [panel(state())["hops"], tile(state())["hops"]] == paused, (paused, panel(state()), tile(state())))
+check("K fullscreen: both wait", [panel(state())["beats"], tile(state())["beats"]] == paused, (paused, panel(state()), tile(state())))
 ctl("fullscreen")
-check("K back from fullscreen: both hop again", wait_for(lambda st: panel(st)["hops"] > paused[0] and tile(st)["hops"] > paused[1]), [panel(state()), tile(state())])
+check("K back from fullscreen: both beat again", wait_for(lambda st: panel(st)["beats"] > paused[0] and tile(st)["beats"] > paused[1]), [panel(state()), tile(state())])
 emit(S1, "permission_resolved", request="r3"); wait_state(S1, "working")
 check("K answered: back to the working motion", panel(state())["motion"] == tile(state())["motion"] == "work", panel(state()))
 emit(S1, "permission", detail="Approve: fourth", request="r4", title=T1); wait_state(S1, "waiting")
-check("K asked again: hops again", hops_past(2), panel(state()))
+check("K asked again: beats again", beats_past(2), panel(state()))
 ctl("click", "claude-code"); time.sleep(0.4); ctl("action", "Dismiss")
 check("K dismissed: the padlock goes on both", shows(None, "Needs your approval"), [panel(state()), tile(state())])
 check("K dismissed: icon and tile still", at_rest() and tile(state())["motion"] == "none" and not tile(state())["moving"], [panel(state()), tile(state())])
@@ -456,17 +459,15 @@ emit(S2, "session_end", reason="other")
 emit(S1, "permission_resolved", request="r7"); wait_state(S1, "working")
 ctl("set", "show-on", "'desktop'")
 
-# U. Sizes in the bar: the logo follows its height, everything stays inside, also
-# in a hop, and the sign never covers the logo. On light and dark bars.
+# U. Sizes in the bar: the logo follows its height, everything stays inside, the
+# sign is whole on the corner of the logo, and the number stands free of both.
 def misplaced(st):
     p, bar = panel(st)["parts"], st["barRect"]
-    top, bottom = bar["y"], bar["y"] + bar["h"]
-    bad = [n for n, r in p.items() if r["y"] <= top or r["y"] + r["h"] >= bottom]
-    apart = [("logo", "sign"), ("sign", "count"), ("logo", "count")]
-    bad += [a + b for a, b in apart if a in p and b in p and p[a]["x"] + p[a]["w"] >= p[b]["x"]]
-    if "capsule" in p:
-        c = p["capsule"]
-        bad += [n + " outside the capsule" for n in p if n != "capsule" and not (c["x"] < p[n]["x"] and p[n]["x"] + p[n]["w"] < c["x"] + c["w"])]
+    bad = [n for n, r in p.items() if r["y"] <= bar["y"] or r["y"] + r["h"] >= bar["y"] + bar["h"]]
+    end = lambda n: p[n]["x"] + p[n]["w"]
+    bad += [n + " under the count" for n in p if "count" in p and n != "count" and end(n) >= p["count"]["x"]]
+    if "sign" in p and not (p["sign"]["x"] > p["logo"]["x"] + p["logo"]["w"] / 2 and end("sign") > end("logo")):
+        bad.append("sign off the corner")
     return bad
 
 def every_state():
@@ -479,24 +480,44 @@ def every_state():
         wait_state(S1, "working")
 
 focus("notes.txt")
-for colour, height, logo, scale in (("#f4f5f8", 40, 28, 1), ("#131313", 40, 28, 1), ("#131313", 32, 22, 1), ("#f4f5f8", 24, 14, 1), ("#131313", 32, 22, 2)):
+ctl("set", "animate-working", "false")  # a beat changes the size
+for colour, height, logo, sign, scale in (("#f4f5f8", 40, 36, 22, 1), ("#131313", 40, 36, 22, 1), ("#f4f5f8", 48, 44, 26, 1),
+                                          ("#131313", 32, 28, 18, 1), ("#f4f5f8", 24, 22, 14, 1), ("#131313", 32, 28, 18, 2)):
     ctl("scale", str(scale)); ctl("bar", colour, str(height)); time.sleep(0.5)
     for count in (1, 2):
         if count == 2:
             emit(S2, "prompt", detail="x", pid=PID[S2], title=T2); wait_count("2")
         for mark in every_state():
-            want = ({"logo", "plate", "capsule", "sign"} if mark else {"logo", "dot"}) | ({"count"} if count == 2 else set())
-            size = (logo - 4 if mark else logo) * scale
-            ready = wait_for(lambda st: set(panel(st)["parts"]) == want and panel(st)["parts"]["logo"]["w"] == size, 5)
+            want = {"logo", "sign" if mark else "dot"} | ({"count"} if count == 2 else set())
+            ready = wait_for(lambda st: set(panel(st)["parts"]) == want and panel(st)["parts"]["logo"]["w"] == logo * scale
+                             and (not mark or panel(st)["parts"]["sign"]["w"] == sign * scale), 5)
             seen = [state() for _ in range(5)]
-            check(f"U bar {height} {colour} at {scale}x, {count} session(s), {mark or 'working'}: right size, inside the bar, nothing covered",
+            check(f"U bar {height} {colour} at {scale}x, {count} session(s), {mark or 'working'}: right size, whole, inside the bar",
                   ready and all(st["barRect"]["h"] == height * scale for st in seen) and not any(misplaced(st) for st in seen),
                   [(st["barRect"], panel(st)["parts"], misplaced(st)) for st in seen[:2]])
         emit(S2, "session_end", reason="other"); wait_count(None)
-ctl("scale", "1"); ctl("bar"); time.sleep(0.5)
+    # The desktop icon follows: the same logo.
+    check(f"U bar {height} at {scale}x: the logo on the desktop has the same size", wait_for(lambda st: tile(st)["parts"]["logo"]["w"] == logo * scale, 4), tile(state())["parts"])
+ctl("scale", "1"); ctl("bar", "#f4f5f8", "40"); time.sleep(0.5)
+ctl("set", "icon-size", "48")
+check("U the size in the settings: only on the desktop", wait_for(lambda st: tile(st)["parts"]["logo"]["w"] == 48 and panel(st)["parts"]["logo"]["w"] == 36, 4), [panel(state())["parts"], tile(state())["parts"]])
+ctl("set", "icon-size", "0")
+ctl("set", "animate-working", "true")
 
-# The clock keeps its place when an icon beside it opens and closes, on both sides
-# of it, and an open icon can be dragged across it.
+# The motion can be seen at this size, and never leaves the bar.
+emit(S1, "permission", detail="Approve: Bash", request="u", title=T1); wait_state(S1, "waiting")
+seen, began = [], time.time()
+while time.time() - began < 2 or (len({panel(st)["pose"]["scale"] for st in seen}) < 3 and time.time() - began < 10):
+    seen.append(state()); time.sleep(0.07)
+scales = [panel(st)["pose"]["scale"] for st in seen]
+check("U needs you: the icon beats, by a fifth, and never gets larger than its place", min(scales) < 0.85 and max(scales) <= 1, scales)
+check("U needs you: whole in the bar all the time, and the sign is always there", all("sign" in panel(st)["parts"] and not misplaced(st) for st in seen),
+      [panel(st)["parts"] for st in seen if "sign" not in panel(st)["parts"] or misplaced(st)][:2])
+emit(S1, "permission_resolved", request="u"); wait_state(S1, "working")
+ctl("bar"); time.sleep(0.5)
+
+# Beside the clock, on both sides of it: a sign moves nothing, and a number that
+# makes the icon wider does not move the clock.
 for side, index in (("before", 0), ("after", 9)):
     ctl("set", "panel-placement", "'" + json.dumps({"claude-code": {"box": "center", "index": index}}) + "'"); time.sleep(0.6)
     st = state()
@@ -504,15 +525,17 @@ for side, index in (("before", 0), ("after", 9)):
     narrow = panel(st)["rect"]["w"]
     ctl("clock")
     emit(S1, "permission", detail="Approve: Bash", request="u", title=T1); wait_state(S1, "waiting"); time.sleep(0.6)
-    st, opened = state(), ctl("clock")["result"]
+    st, moved = state(), ctl("clock")["result"]
     middle = lambda r: r["x"] + r["w"] / 2
-    check(f"U {side} the clock: the bubble is under the open icon", panel(st)["bubble"] == "need you!" and abs(middle(panel(st)["bubbleRect"]) - middle(panel(st)["rect"])) <= 1, panel(st))
-    check(f"U {side} the clock: the icon opens, the clock does not move", panel(st)["rect"]["w"] > narrow and opened["to"] - opened["from"] <= 0.5, (panel(st)["rect"], narrow, opened))
+    check(f"U {side} the clock: the bubble is under the icon", panel(st)["bubble"] == "need you!" and abs(middle(panel(st)["bubbleRect"]) - middle(panel(st)["rect"])) <= 1, panel(st))
+    check(f"U {side} the clock: a sign comes, nothing moves", panel(st)["rect"]["w"] == narrow and moved["to"] - moved["from"] <= 0.5, (panel(st)["rect"], narrow, moved))
+    emit(S2, "prompt", detail="x", pid=PID[S2], title=T2); wait_count("2"); time.sleep(0.4)
+    st, moved = state(), ctl("clock")["result"]
+    check(f"U {side} the clock: a number comes, the clock does not move", panel(st)["rect"]["w"] > narrow and moved["to"] - moved["from"] <= 0.5, (panel(st)["rect"], narrow, moved))
+    emit(S2, "session_end", reason="other"); wait_count(None)
     if side == "after":
         break
-    emit(S1, "permission_resolved", request="u"); wait_state(S1, "working"); time.sleep(0.6)
-    st, closed = state(), ctl("clock")["result"]
-    check(f"U {side} the clock: it closes, the clock does not move", panel(st)["rect"]["w"] == narrow and closed["to"] - closed["from"] <= 0.5, (panel(st)["rect"], narrow, closed))
+    emit(S1, "permission_resolved", request="u"); wait_state(S1, "working")
 # The test pointer starts in the top left corner, which opens the overview in some
 # versions. Away from there first, so that what is open afterwards is from the drag.
 ctl("pointer", "move", "700", "500"); time.sleep(1)
@@ -524,7 +547,7 @@ r, clock = panel(state())["rect"], state()["clockRect"]
 for action, x in (("move", r["x"] + 20), ("down", r["x"] + 20), ("move", clock["x"]), ("move", clock["x"] - 20), ("up", clock["x"] - 20)):
     ctl("pointer", action, str(x), "15"); time.sleep(0.15)
 time.sleep(0.4); st = state()
-check("U dragged open to the other side of the clock", panel(st)["rect"]["x"] < st["clockRect"]["x"] and abs(st["clockRect"]["x"] - clock["x"]) <= r["w"], (panel(st)["rect"], st["clockRect"], clock))
+check("U dragged with its sign to the other side of the clock", panel(st)["rect"]["x"] < st["clockRect"]["x"] and abs(st["clockRect"]["x"] - clock["x"]) <= r["w"], (panel(st)["rect"], st["clockRect"], clock))
 ctl("pointer", "move", "700", "500")
 time.sleep(0.5)
 check("U the drag opened nothing and left the focus alone", not state()["input"]["dateMenuOpen"] and not state()["input"]["overview"] and state()["input"]["modalCount"] == 0
@@ -600,11 +623,11 @@ for i, cwd in enumerate(others):
 emit_oc(OA, "turn_complete", A)
 emit_oc(OB, "permission", B, detail="Approve: shell date", request="r1")
 check("L asks: shown at first", wait_for(lambda st: OB in opencode(st)), opencode(state()))
-check("L in a capsule on a dark bar: the usual logo on the white plate", oc_logo("opencode.svg"), state()["panel"])
+check("L asks on a dark bar: the light logo", oc_logo("opencode-dark.svg"), state()["panel"])
 check("L Claude Code: one logo for every bar", panel(state())["logo"] == "claude-code.svg", panel(state()))
 ctl("timing", "60", "2")
 check("L no window shows it: set aside", wait_for(lambda st: OB not in opencode(st) and OA in opencode(st), 20), opencode(state()))
-check("L done, on a dark bar: the usual logo on the white plate", oc_logo("opencode.svg"), state()["panel"])
+check("L done on a dark bar: the light logo", oc_logo("opencode-dark.svg"), state()["panel"])
 ctl("bar")
 two = client_in(B)
 check("L its window is back: asks again", wait_for(lambda st: OB in opencode(st), 20), opencode(state()))
@@ -692,24 +715,25 @@ for name in (odd, odd2):
 # carry on from where they were: an icon far away blanks the whole top bar.
 ctl("set", "show-on", "'always'")
 emit(S1, "prompt", detail="go on", title=T1); wait_state(S1, "working")
-def offsets():
+REST = {"angle": 0, "scale": 1, "y": 0}
+def poses():
     st = state()
-    return panel(st)["offset"], tile(st)["offset"]
+    return panel(st)["pose"], tile(st)["pose"]
 seen = []
 for i, ms in enumerate((100, 250, 400, 450, 500, 600, 700) * 3 + (1500,) * 3):
     ctl("stall", str(ms)); time.sleep(0.05 + i % 5 * 0.07)
-    seen.append((ms, *offsets()))
+    seen.append((ms, *poses()))
 check("O after short and long hangs: icon and tile stay in their slots",
-      all(-3.01 <= icon <= 0.01 and -4.01 <= t <= 0.01 for _, icon, t in seen) and state()["barFailures"] == 0, seen)
+      all(p["y"] == 0 and p["scale"] == 1 and abs(p["angle"]) <= 12.01 for _, *both in seen for p in both) and state()["barFailures"] == 0, seen)
 seen = []
-def heights(n):
-    return len({round(o[n], 1) for o in seen})
+def angles(n):
+    return {round(p[n]["angle"]) for p in seen}
 # At least a whole round of the steps, and longer when a slow computer sees few of them.
 began = time.time()
-while time.time() - began < 1.2 or (min(heights(0), heights(1)) < 3 and time.time() - began < 10):
-    seen.append(offsets()); time.sleep(0.07)
-check("O and both still move", min(heights(0), heights(1)) > 2, seen)
-check("O in whole pixels", all(v == round(v) for o in seen for v in o), seen)
+while time.time() - began < 1.5 or (min(len(angles(0)), len(angles(1))) < 3 and time.time() - began < 10):
+    seen.append(poses()); time.sleep(0.07)
+check("O and both still tilt, to be seen", all(len(angles(n)) > 2 and max(angles(n)) - min(angles(n)) >= 12 for n in (0, 1)), seen)
+check("O only in the known steps", all(a % 6 == 0 for n in (0, 1) for a in angles(n)), seen)
 
 # Working may last for many minutes, so it must not keep the shell drawing. The
 # quietest of a few spells counts: other things on the screen draw frames too.
@@ -724,7 +748,7 @@ def frames_a_second():
 rates = frames_a_second()
 check("O working: icon and tile share a few frames a second", 3 < sorted(rates)[-2] and min(rates) < 10, rates)
 def no_steps():
-    return at_rest() and wait_for(lambda st: not st["stepping"] and not tile(st)["moving"] and offsets() == (0, 0))
+    return at_rest() and wait_for(lambda st: not st["stepping"] and not tile(st)["moving"] and all(p == REST for p in poses()))
 def both_step():
     return wait_for(lambda st: st["stepping"] and panel(st)["moving"] and tile(st)["moving"])
 for name, off, on in (("GNOME's animations", ("reduced-motion", "on"), ("reduced-motion", "off")),
@@ -737,12 +761,12 @@ ctl("fullscreen")
 check("O hidden by a fullscreen window: no timer", wait_for(lambda st: not st["stepping"]), [ctl("state")["focusAfter"], state()["input"], state()["banner"], panel(state()), tile(state())])
 ctl("fullscreen")
 check("O back from fullscreen: both step", both_step(), [panel(state()), tile(state())])
-# The turn ends at any point of a step: the icon hops and rests in its place.
+# The turn ends at any point of a step: the icon beats and rests in its place.
 for wait in (0, 0.25, 0.55):
     time.sleep(wait)
     turn(S2); turn(S1)
-    check(f"O done {wait} s later: back in place, in the capsule", wait_for(lambda st: panel(st)["mark"] == "done" and panel(st)["hops"] >= 4 and not panel(st)["moving"])
-          and offsets() == (0, 0) and not state()["stepping"], [state()["stepping"], panel(state()), tile(state())])
+    check(f"O done {wait} s later: back in place, with its check", wait_for(lambda st: panel(st)["mark"] == "done" and panel(st)["beats"] >= 4 and not panel(st)["moving"])
+          and all(p == REST for p in poses()) and not state()["stepping"], [state()["stepping"], panel(state()), tile(state())])
     for s in (S1, S2):
         emit(s, "prompt", detail="go on", title={S1: T1, S2: T2}[s]); wait_state(s, "working")
     check("O and at work again", both_step(), [panel(state()), tile(state())])
@@ -782,7 +806,7 @@ P1 = f"p1-{RUN}"
 emit(P1, "prompt", pid=os.getpid()); emit(P1, "turn_complete")
 check("P a still icon", wait_for(lambda st: panel(st) and not panel(st)["moving"]), panel(state()))
 break_icon()
-check("P broken once: noticed, back in its slot", wait_for(lambda st: st["barFailures"] == 1 and panel(st) and abs(panel(st)["offset"]) < 10, 10), (state()["barFailures"], panel(state())))
+check("P broken once: noticed, back in its slot", wait_for(lambda st: st["barFailures"] == 1 and panel(st) and abs(panel(st)["pose"]["y"]) < 10, 10), (state()["barFailures"], panel(state())))
 wait_for(lambda st: panel(st) and not panel(st)["moving"])
 ctl("tray-clear"); time.sleep(0.2)
 def titles(st):
@@ -817,5 +841,48 @@ for app in ("org.test.Terminal", "org.test.Editor"):
     for pid in (child, int(open(os.path.join(STATE, f"{app}.pid2")).read()), parent):
         try: os.kill(pid, 15)
         except OSError: pass
+
+# V. No window is open: the icon on the desktop floats. It floats on from where it is
+# dropped; in a corner of the screen it stays, until a double click.
+FLOAT = f"float-{RUN}"
+def spot():
+    r = tile(state())["parts"]["area"]
+    return r["x"] + r["w"] / 2, r["y"] + r["h"] / 2
+def away(a, b):
+    return max(abs(a[0] - b[0]), abs(a[1] - b[1]))
+def floats():
+    at = spot()
+    return wait_for(lambda st: away(spot(), at) > 15, 8)
+def stays():
+    at = spot()
+    time.sleep(2.5)
+    return away(spot(), at) <= 1
+def drag(x, y):
+    fx, fy = spot()
+    ctl("pointer", "down", str(fx), str(fy)); time.sleep(0.15)
+    for i in range(1, 5):
+        ctl("pointer", "move", str(fx + (x - fx) * i / 4), str(fy + (y - fy) * i / 4))
+    time.sleep(0.15)
+    ctl("pointer", "up"); time.sleep(0.15)
+    return spot()
+
+ctl("set", "tile-positions", "'{}'")
+ctl("pointer", "move", "700", "500")
+emit(FLOAT, "prompt", pid=os.getpid(), detail="x")
+check("V the empty desktop: the icon floats", wait_for(lambda st: tile(st) and tile(st)["shown"], 10) and floats(), state()["tiles"])
+at = drag(800, 450)
+check("V dropped in the middle: it is there", away(at, (800, 450)) < 80, at)
+check("V dropped in the middle: it floats on", floats(), state()["tiles"])
+screen = state()["monitors"][0]
+corner = (screen["w"] - 60, screen["h"] - 60)
+at = drag(*corner)
+check("V dropped in a corner: it stays there", away(at, corner) < 40 and stays(), (at, spot()))
+ctl("pointer", "double", *map(str, spot())); ctl("pointer", "move", "700", "500")
+check("V double click: it floats again", floats(), (state()["tiles"], state()["preview"]))
+ctl("set", "tile-positions", "'" + json.dumps({"claude-code": {"x": screen["w"] - 66, "y": 300}}) + "'")
+check("V a place saved at the edge, not in a corner: it floats", floats(), state()["tiles"])
+ctl("set", "tile-positions", "'{}'")
+emit(FLOAT, "session_end", reason="other")
+
 print(f"\n{'ALL PASS' if not failures else 'FAILED: ' + ', '.join(failures)}")
 sys.exit(1 if failures else 0)

@@ -1,5 +1,5 @@
 // Top bar indicators: one icon per provider, by default right after the workspace indicator.
-// Same hover label, click preview and motion as the desktop tiles; each icon drags on its own
+// Same hover label, click preview and motion as the desktop icons; each icon drags on its own
 // along the bar and its slot is saved.
 
 import Clutter from 'gi://Clutter';
@@ -38,7 +38,7 @@ class PanelIcon {
         this.button.add_style_class_name('aimon-panel-button');
         this.button.can_focus = false;
         this.dot = new St.Widget({style_class: 'aimon-dot aimon-panel-dot', opacity: 0});
-        // Sessions of this agent, beside the icon as on the desktop tile; only from two on.
+        // Sessions of this agent, beside the icon as on the desktop icon; only from two on.
         this.count = new St.Label({style_class: 'aimon-panel-count', text: '', visible: false});
         const logo = name => (name ? extensionDir.get_child('icons').get_child(name) : null);
         this.marked = new MarkedIcon(logo(info.icon), logo(info.iconOnDark), {
@@ -57,7 +57,7 @@ class PanelIcon {
         ];
         this._sample.connect('style-changed', () => this._syncBar());
         this._scaleId = themeContext().connect('notify::scale-factor', () => this._soon());
-        // A label or a bubble under the icon follows it while it changes its width.
+        // A label or a bubble under the icon follows it when its width changes.
         this.button.connect('notify::allocation', () => {
             if (this.bubble.visible || this.tooltip.visible)
                 this._soon();
@@ -80,7 +80,7 @@ class PanelIcon {
         this._bubbleTimer = 0;
         this._tipShown = false;
 
-        this._motion = new Motion(this.icon, {work: 0, hop: 0});
+        this._motion = new Motion(this.icon, this.marked.logoActor);
         this._syncSize();
         this._state = null;
         this._attentionSince = 0;
@@ -104,17 +104,17 @@ class PanelIcon {
         return this._motion.mode;
     }
 
-    get hops() {
-        return this._motion.hops;
+    get beats() {
+        return this._motion.beats;
     }
 
     get moving() {
         return this._motion.active;
     }
 
-    // Vertical shift by the motion (test harness only).
-    get offset() {
-        return this.icon.translation_y;
+    // How the motion holds it now (test harness only).
+    get pose() {
+        return this._motion.pose;
     }
 
     // What the icon paints, relative to its slot; null while it has no layout.
@@ -175,11 +175,10 @@ class PanelIcon {
             return;
         this._barHeight = height;
         this._barScale = scale;
-        const {step, hop} = this.marked.setBar(height);
-        this._motion.resize({work: step * scale, hop: hop * scale});
+        this.marked.setBar(height);
     }
 
-    // Held by the pointer: no hover label, and an endless hop waits.
+    // Held by the pointer: no hover label, and an endless beat waits.
     setDragged(on) {
         this._suppressTip = on;
         this._motion.hold(on);
@@ -344,8 +343,8 @@ export class PanelIndicators {
         this._room.get_parent()?.remove_child(this._room);
     }
 
-    // A capsule beside the clock would push it aside. As much room on its other
-    // side keeps it where it is.
+    // A number of sessions beside the clock would push it aside. As much room on
+    // its other side keeps it where it is.
     _syncBalance() {
         const {center} = panelBoxes();
         if (!center)

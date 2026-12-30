@@ -8,7 +8,7 @@
       </choices>
       <default>'left'</default>
       <summary>Screen edge</summary>
-      <description>Which screen edge the activity tiles dock to.</description>
+      <description>The screen edge where the desktop icons line up when they do not float.</description>
     </key>
     <key name="offset-x" type="i">
       <range min="0" max="400"/>
@@ -23,21 +23,21 @@
       <description>Distance from the top of the work area in pixels.</description>
     </key>
     <key name="icon-size" type="i">
-      <range min="24" max="64"/>
-      <default>54</default>
+      <range min="0" max="64"/>
+      <default>0</default>
       <summary>Icon size</summary>
-      <description>Size of each desktop icon in pixels.</description>
+      <description>Size of the logo on the desktop in pixels. 0 is the same size as in the top bar.</description>
     </key>
     <key name="spacing" type="i">
       <range min="0" max="40"/>
       <default>10</default>
-      <summary>Tile spacing</summary>
-      <description>Gap between tiles in pixels.</description>
+      <summary>Icon spacing</summary>
+      <description>Gap between desktop icons in pixels.</description>
     </key>
     <key name="animate-working" type="b">
       <default>true</default>
       <summary>Animate working state</summary>
-      <description>Animate the tile while an agent is working.</description>
+      <description>Move the icon while an agent is working.</description>
     </key>
     <key name="notify-completed" type="b">
       <default>true</default>
@@ -92,18 +92,18 @@
         <choice value="always"/>
       </choices>
       <default>'desktop'</default>
-      <summary>Where the tiles are visible</summary>
+      <summary>Where the desktop icons are visible</summary>
       <description>desktop: on the desktop layer of the current workspace, hidden where an application window covers them. always: on top of every application.</description>
     </key>
     <key name="hide-idle" type="b">
       <default>true</default>
       <summary>Hide idle sessions</summary>
-      <description>Show a tile only while a session is working, waiting, recently completed or failed.</description>
+      <description>Show an icon only while a session is working, waiting, recently completed or failed.</description>
     </key>
     <key name="tile-positions" type="s">
       <default>'{}'</default>
-      <summary>Dragged tile positions</summary>
-      <description>JSON object mapping provider id to its dragged position, for example {"claude-code": {"x": 1600, "y": 320}}.</description>
+      <summary>Places of the desktop icons</summary>
+      <description>JSON object mapping provider id to where its icon was dropped. In a corner of the screen it stays there, elsewhere it floats on. For example {"claude-code": {"x": 1600, "y": 320}}.</description>
     </key>
     <key name="panel-indicators" type="b">
       <default>true</default>
@@ -112,8 +112,8 @@
     </key>
     <key name="desktop-tiles" type="b">
       <default>true</default>
-      <summary>Show tiles on the desktop</summary>
-      <description>Draggable tiles on the desktop layer, hidden under application windows.</description>
+      <summary>Show icons on the desktop</summary>
+      <description>Draggable icons on the desktop layer, hidden under application windows.</description>
     </key>
     <key name="panel-placement" type="s">
       <default>'{}'</default>
@@ -122,8 +122,8 @@
     </key>
     <key name="desktop-play" type="b">
       <default>true</default>
-      <summary>Play on the empty desktop</summary>
-      <description>When no application window is open on the workspace, desktop tiles drift around, bounce off each other and say hi.</description>
+      <summary>Float on the empty desktop</summary>
+      <description>When no application window is open on the workspace, desktop icons drift around, bounce off each other and say hi.</description>
     </key>
   </schema>
 </schemalist>

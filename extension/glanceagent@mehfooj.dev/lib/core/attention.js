@@ -1,5 +1,5 @@
 // How an agent asks for the user. An approval or a question that nobody
-// answered, saw or dismissed keeps its icon hopping, and its bubble comes back
+// answered, saw or dismissed keeps its icon moving, and its bubble comes back
 // after a while. Results and errors ask once. The sign on the icon is quieter
 // and stays longer than the motion, also for what the user has seen. Pure.
 

@@ -1,16 +1,23 @@
-// The movement of an icon while its agent works: slow steps up and down. Pure.
+// The movement of an icon, in slow steps. Pure.
 //
-// Working can last for many minutes, and every step makes the shell draw a
-// frame, with the whole top bar in it. So there are about six steps a second,
-// and one that moves nothing draws nothing: all moves are whole pixels.
+// Working can last for many minutes, and so can a question nobody answers. Every
+// step makes the shell draw a frame, with the whole top bar in it, so there are
+// fewer than six steps a second.
+//
+//   work  the logo tilts to one side and to the other
+//   ask   logo and sign get smaller and come back
+//
+// The logo nearly fills the bar, so nothing here moves up or gets larger.
 
-export const STEP_MS = 160;
-const STEPS_UP = 3;
-export const CYCLE = 2 * STEPS_UP;
+export const STEP_MS = 170;
+export const REST = {angle: 0, scale: 1};
 
-// Vertical offset at the nth step, in whole pixels: 0 at rest, -amplitude at
-// the top.
-export function workOffset(n, amplitude) {
-    const k = n % CYCLE;
-    return 0 - Math.round(Math.min(k, CYCLE - k) / STEPS_UP * amplitude);
-}
+const POSES = {
+    work: [0, 6, 12, 6, 0, -6, -12, -6].map(angle => ({angle, scale: 1})),
+    ask: [1, 0.9, 0.8, 0.9].map(scale => ({angle: 0, scale})),
+};
+
+export const roundOf = motion => POSES[motion].length;
+
+// The pose at the nth step: the angle of the logo in degrees, the scale of the icon.
+export const poseAt = (motion, n) => POSES[motion][n % POSES[motion].length];

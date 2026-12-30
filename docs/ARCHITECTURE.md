@@ -31,7 +31,7 @@ draws the icons, the card and the notifications.
   lib/ui/         lib/ui/          preview.js)
   indicators.js)  panel.js)           |
         |                     lib/windows.js (Open in Terminal: raise window, switch tab)
- lib/core/roaming.js (which tiles are parked)
+ lib/core/roaming.js (which tiles float, which stay in a corner)
  lib/desktopstate.js (which areas windows cover)
 ```
 
@@ -42,7 +42,7 @@ draws the icons, the card and the notifications.
 | Session state store | `lib/core/store.js`, `lib/core/model.js` | Pure reducer from events to session records. Aggregation per provider. Pending prompts are tracked per agent and, where the agent names it, per request. No GObject imports, so Node tests run it unchanged. |
 | Activity manager | `extension.js` | Wires spool, store, liveness, decay, notifications and UI. Owns every timer and signal and releases them in `disable()`. |
 | Notification integration | `lib/core/policy.js`, `lib/core/presence.js`, `lib/notifier.js` | Pure spam policy, a pure "is the user already watching this session" check, and the GNOME MessageTray. One notification per session, replaced in place. |
-| Presentation | `lib/ui/indicators.js`, `lib/ui/panel.js`, `lib/ui/preview.js`, `lib/ui/motion.js`, `lib/ui/mark.js`, `lib/core/attention.js`, `lib/core/steps.js`, `lib/core/markart.js`, `lib/core/barsize.js`, `lib/core/bar.js`, `lib/core/roaming.js`, `lib/desktopstate.js`, `stylesheet.css` | Desktop tiles that roam in play mode and can be parked by dragging, top bar icons placed anywhere on the bar with a "done" or "needs you" bubble, motion by state (small steps while working, hopping without a pause while a question waits, four hops for a result or an error, still when idle), a sign for what the agent needs, in a solid capsule around the top bar icon and on a disc in the corner of a tile (padlock, question mark, exclamation mark, check), the logo version that can be seen on the bar, a focus safe preview card 380 px wide, hover labels. |
+| Presentation | `lib/ui/indicators.js`, `lib/ui/panel.js`, `lib/ui/preview.js`, `lib/ui/motion.js`, `lib/ui/mark.js`, `lib/core/attention.js`, `lib/core/steps.js`, `lib/core/markart.js`, `lib/core/barsize.js`, `lib/core/bar.js`, `lib/core/roaming.js`, `lib/desktopstate.js`, `stylesheet.css` | Desktop icons (tiles in the code) that float in play mode and stay in a corner of the screen when dropped there, top bar icons placed anywhere on the bar with a "done" or "needs you" bubble, motion by state (small steps while working, pulsing without a pause while a question waits, four pulses for a result or an error, still when idle), a sign for what the agent needs on the top right corner of the logo and of the desktop icon (padlock, speech bubble, triangle, check), the logo version that can be seen on the bar, a focus safe preview card 380 px wide, hover labels. |
 | Provider registry | `lib/providers.js` | Name, icon, order and liveness strategy per agent. Adding an agent means one adapter plus one entry here. |
 
 ## Key decisions
@@ -85,19 +85,21 @@ draws the icons, the card and the notifications.
    reports which areas application windows cover and a tile hides where it is
    covered (`show-on` `always` puts them above every app).
 9. **Parked and roaming tiles.** In play mode, desktop tiles roam the empty
-   desktop and bounce off each other. Dragging a tile parks it: its position is
-   saved per provider in `tile-positions`, it keeps its state motion but stops
-   roaming, and roaming tiles bounce off it. A double click on a parked tile,
-   or Release all in the preferences, removes the saved position. The rule
+   desktop and bounce off each other. Where a tile is dropped is saved per
+   provider in `tile-positions`, and it roams on from there. A place within 80
+   pixels of two edges of the screen is a corner: there it is parked, keeps its
+   state motion but does not roam, and roaming tiles bounce off it. A double
+   click on a parked tile, or Release all in the preferences, removes the saved
+   position. While tiles do not roam they stay at their saved place. The rule
    lives in the pure `lib/core/roaming.js` so Node tests cover it.
 10. **One texture for the bar.** GNOME draws the whole top bar through one
    texture sized to everything in it, so a single icon at an impossible place
    blanks every item. An icon that moves in it also has the whole bar
    drawn again for every frame. The motion of a working agent, which can last for
-   many minutes, is therefore about six whole pixel steps a second
+   many minutes, and of one that waits is therefore fewer than six steps a second
    (`lib/core/steps.js`), all icons in the same frame and on one timer that runs
-   only while a working icon is on screen. Hops are chains of short animations,
-   never one repeating animation, which breaks after a stall. As a safety net,
+   only while an icon moves. There is never a repeating animation, which breaks
+   after a stall. As a safety net,
    a check every 4 seconds looks at what our icons paint: impossible once, they
    are taken out and put back; twice, they stay out until the next login and one
    notification says so. Agents keep notifying.
@@ -147,13 +149,17 @@ title names the project folder. Switching to that tab or window later also
 counts as seeing it and withdraws its notification. Every unsure case notifies.
 
 The top bar icon takes its sizes from the real height of the bar (the pure
-`lib/core/barsize.js`): the logo is 10 pixels less than the bar, 28 at most, and
-neither a step nor a hop leaves it. The capsule opens in 160 ms, in whole pixels, on one timeline
-that runs once. When an icon stands beside the clock, as much empty room is added
-on the other side of the clock, so the clock keeps its place.
+`lib/core/barsize.js`): the logo takes nine tenths of the height, 36 of 40, and the
+sign on its corner is 22. That leaves no room to move up, so a working icon tilts and
+one that needs the user gets smaller and comes back (`lib/core/steps.js`). The logo
+has a narrow gap around the sign through which the bar shows, so it works on any
+bar. A sign reaches into the space beside the icon and moves nothing. When an icon
+with a number of sessions stands beside the clock, as much empty room is added on
+the other side of the clock, so the clock keeps its place.
 
-A desktop icon is only the logo. The colour of the wallpaper is not known, and it
-can move, so the logo has a thin light outline instead of a light and a dark form.
+A desktop icon has the logo in the same size, unless `icon-size` says otherwise, on a
+square of light glass. The colour of the wallpaper is not known, and the icon can move,
+so the glass keeps every logo readable and the sign has a white ring.
 
 The sign on the icon does not go with the motion, because a window in front does
 not prove that the user reads that session. An approval or a question keeps its

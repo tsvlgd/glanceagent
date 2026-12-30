@@ -1,53 +1,45 @@
-// Sizes in the top bar: everything inside the bar, nothing on top of the logo.
+// Sizes in the top bar: everything inside the bar, the sign whole on its corner.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 
-import {balance, between, capsulePlaces, plainPlaces, signX, sizesFor} from '../../extension/glanceagent@mehfooj.dev/lib/core/barsize.js';
+import {balance, sizesFor, squareFor} from '../../extension/glanceagent@mehfooj.dev/lib/core/barsize.js';
 
 const HEIGHTS = Array.from({length: 45}, (_, i) => 20 + i);
 
-test('the logo follows the height of the bar', () => {
-    const logo = h => sizesFor(h).logo;
-    assert.deepEqual([24, 28, 32, 36, 40].map(logo), [14, 18, 22, 26, 28]);
-    assert.equal(logo(64), 28, 'not larger in a very high bar');
-    assert.equal(logo(35.2), 24, 'larger text gives a height with a fraction');
+test('the logo and its sign follow the height of the bar', () => {
+    const sizes = h => [sizesFor(h).logo, sizesFor(h).sign];
+    assert.deepEqual([24, 32, 40, 48].map(sizes), [[22, 14], [28, 18], [36, 22], [44, 26]]);
+    assert.equal(sizesFor(35.2).logo, 32, 'larger text gives a height with a fraction');
 });
 
-test('a bar of 40 has room for the full motion', () => {
-    const {step, hop} = sizesFor(40);
-    assert.deepEqual([step, hop], [3, 3]);
-});
-
-test('all stays inside the bar, also at the top of a step or a hop', () => {
+test('everything is whole inside the bar', () => {
     for (const h of HEIGHTS) {
         const s = sizesFor(h);
-        assert.ok(s.step >= 2 && s.top - s.step >= 1, `${h}: step`);
-        assert.ok(s.hop >= 2 && s.capsuleTop - s.hop >= 1, `${h}: hop`);
-        assert.ok(s.dotTop > s.top + s.logo, `${h}: the dot is under the logo`);
-        assert.ok(s.dotTop + s.dot <= h - 1, `${h}: dot`);
-        assert.ok(s.capsuleTop + s.capsule <= h - 1, `${h}: capsule`);
+        assert.ok(s.top >= 1 && s.top + s.logo <= h - 1, `${h}: logo`);
+        assert.ok(s.signY >= 1 && s.signY + s.sign <= h - 1, `${h}: sign`);
+        assert.ok(s.dotY + s.dot <= h - 1, `${h}: dot`);
     }
 });
 
-test('logo, sign and number keep apart, inside the capsule', () => {
+test('the sign is on the top right corner and leaves the middle of the logo free', () => {
     for (const h of HEIGHTS) {
-        for (const number of [0, 8, 17]) {
-            const s = sizesFor(h), p = capsulePlaces(s, number);
-            const plateEnd = p.logoX - 2 + s.plate, signEnd = signX(s) + s.sign;
-            assert.ok(p.logoX > 0 && signX(s) - plateEnd >= 3, `${h}: logo and sign`);
-            assert.ok(p.width - signEnd >= 4, `${h}: sign and end`);
-            if (number)
-                assert.ok(p.numberX > signEnd && p.width - p.numberX - number >= 4, `${h}: number`);
-            const plain = plainPlaces(s, number);
-            assert.ok(plain.numberX > s.logo && plain.width <= p.width, `${h}: plain`);
-        }
+        const s = sizesFor(h);
+        assert.ok(s.signX > s.logo / 2 && s.signX + s.sign > s.logo, `${h}: to the right`);
+        assert.ok(s.signY + s.sign < s.top + s.logo * 0.7, `${h}: at the top`);
+        assert.ok(s.numberX > s.signX + s.sign, `${h}: number`);
     }
 });
 
-test('the animation starts and ends at the two forms', () => {
-    const s = sizesFor(40), a = plainPlaces(s, 8), b = capsulePlaces(s, 8);
-    assert.deepEqual(between(a, b, 0), a);
-    assert.deepEqual(between(a, b, 1), b);
+test('the dot is clear of the logo, also while that turns', () => {
+    for (const h of HEIGHTS) {
+        const s = sizesFor(h), r = s.logo / 2;
+        const away = Math.hypot(s.dotX + s.dot / 2 - r, s.dotY + s.dot / 2 - s.top - r) - s.dot / 2;
+        assert.ok(away >= r - 0.5, `${h}: ${away} of ${r}`);
+    }
+});
+
+test('a desktop icon has glass on all sides of its logo', () => {
+    assert.equal(squareFor(36), 54);
 });
 
 test('the clock keeps its place: as much room on its other side', () => {
