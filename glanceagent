@@ -3,6 +3,8 @@
 #
 #   glanceagent install     set it up for you (no root, nothing system wide)
 #   glanceagent doctor      check every link and say how to fix a broken one
+#   glanceagent config      see and change how it looks, at once and without logging out
+#   glanceagent settings    open the settings window
 #   glanceagent uninstall   remove it again
 #
 # Add --dry-run to install or uninstall to see what would change first.
@@ -24,7 +26,10 @@ case "$action" in
   doctor)
     command -v python3 >/dev/null || { echo "python3 is missing. Install it with your package manager, then run this again." >&2; exit 1; }
     exec python3 "$ROOT/scripts/doctor.py" "$@" ;;
+  config|settings)
+    command -v python3 >/dev/null || { echo "python3 is missing. Install it with your package manager, then run this again." >&2; exit 1; }
+    exec python3 "$ROOT/scripts/config.py" "$action" "$@" ;;
   uninstall) exec "$ROOT/scripts/uninstall.sh" "$@" ;;
-  ""|-h|--help|help) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//' ;;
+  ""|-h|--help|help) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//' ;;
   *) echo "Unknown command: $action. Try: $GLANCEAGENT_CMD --help" >&2; exit 2 ;;
 esac

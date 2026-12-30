@@ -25,8 +25,14 @@
     <key name="icon-size" type="i">
       <range min="0" max="64"/>
       <default>0</default>
+      <summary>Earlier name of logo-size</summary>
+      <description>Not used anymore. A value set here moves to logo-size once.</description>
+    </key>
+    <key name="logo-size" type="i">
+      <range min="0" max="64"/>
+      <default>0</default>
       <summary>Icon size</summary>
-      <description>Size of the logo on the desktop in pixels. 0 is the same size as in the top bar.</description>
+      <description>Size of the icons in pixels, in the top bar and on the desktop. 0 fits the top bar, and 1 to 15 count as 16. The bar never gets higher: a size that does not fit shows on the desktop only.</description>
     </key>
     <key name="spacing" type="i">
       <range min="0" max="40"/>
@@ -52,7 +58,7 @@
     <key name="approvals-get-through" type="b">
       <default>true</default>
       <summary>Always show approvals and questions</summary>
-      <description>Show them over fullscreen windows and while Do Not Disturb is on, until they are answered.</description>
+      <description>Show approvals and questions over fullscreen windows and while Do Not Disturb is on, until they are answered.</description>
     </key>
     <key name="notify-error" type="b">
       <default>true</default>

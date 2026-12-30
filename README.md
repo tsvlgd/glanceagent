@@ -46,6 +46,25 @@ cd glanceagent
 ./glanceagent install
 ```
 
+## Change how it looks
+
+```bash
+glanceagent config set size 28
+glanceagent config set float off
+glanceagent config set fullscreen off
+```
+
+The first makes the icons smaller, in the top bar and on the desktop. The second
+keeps the desktop icons still. The third stops approvals and questions from showing
+over fullscreen apps and in Do Not Disturb.
+
+A change shows at once, without logging out. If the command is not found, write
+`~/.local/bin/glanceagent`.
+
+`glanceagent config` lists every setting with its value and what it does, so your
+coding agent can do this for you: just ask it. Prefer a window? Run
+`glanceagent settings`.
+
 ## Something not working?
 
 ```bash

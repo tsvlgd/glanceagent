@@ -5,22 +5,36 @@
 // The logo takes nine tenths of the height: 36 of 40. The sign lies on its top
 // right corner and reaches out to the right, the state dot in its lower right
 // corner, which every logo leaves free. The number of sessions stands behind both.
+//
+// The user can choose the size of the logo, one number for the top bar and the
+// desktop. The bar shows it up to what fits, the desktop as it is.
 
 const SMALLEST = 10;
+const SMALLEST_CHOICE = 16;
 
-export function sizesFor(barHeight) {
+// size: the logo the user chose; 0 fits the bar.
+export function sizesFor(barHeight, size = 0) {
     const bar = Math.floor(barHeight);
-    const logo = Math.max(SMALLEST, 2 * Math.round(bar * 0.45));
+    const fit = Math.max(SMALLEST, 2 * Math.round(bar * 0.45));
+    const logo = Math.min(fit, chosen(size) || fit);
+    const topOf = height => Math.max(0, Math.floor((bar - height) / 2));
+    const top = topOf(logo);
+    const inward = top - topOf(fit); // sign and dot stay at the corners of a smaller logo
     const sign = signFor(logo);
     const out = outFor(logo);
-    const dot = Math.max(4, Math.round(bar / 7));
+    const dot = Math.max(4, Math.round(bar / 7 * logo / fit));
     return {
-        bar, logo, top: Math.max(0, Math.floor((bar - logo) / 2)),
-        sign, signX: logo + out - sign, signY: 1,
-        dot, dotX: logo + 2 - dot, dotY: bar - 2 - dot,
+        bar, logo, top,
+        sign, signX: logo + out - sign, signY: 1 + inward,
+        dot, dotX: logo + 2 - dot, dotY: bar - 2 - dot - inward,
         number: Math.round(logo * 0.38), numberX: logo + out + 2,
     };
 }
+
+const chosen = size => (size > 0 ? Math.max(SMALLEST_CHOICE, size) : 0);
+
+// The logo on the desktop: the size the user chose, or the one that fits the bar.
+export const desktopLogoFor = (barHeight, size = 0) => chosen(size) || sizesFor(barHeight).logo;
 
 // The sign on a logo of this size, and how far it reaches out of its corner.
 export const signFor = logo => 2 * Math.round(logo * 0.305);

@@ -58,6 +58,7 @@ function enteredAttention(prev, s) {
 export default class AiActivityMonitorExtension extends Extension {
     enable() {
         this._settings = this.getSettings();
+        this._carryOverSize();
         this._store = new SessionStore({policy: this._policy(), holdSeconds: this._settings.get_int('completed-hold-seconds')});
         this._unreadable = new UnreadableQuestions();
         this._files = new Map(); // session key -> spool path
@@ -294,17 +295,30 @@ export default class AiActivityMonitorExtension extends Extension {
         };
     }
 
+    // The size once was icon-size, for the desktop only. Runs before anything
+    // listens; a size chosen under the new name wins.
+    _carryOverSize() {
+        const s = this._settings;
+        const old = s.get_user_value('icon-size');
+        if (!old)
+            return;
+        if (!s.get_user_value('logo-size'))
+            s.set_int('logo-size', old.get_int32());
+        s.reset('icon-size');
+    }
+
     _applyLayout() {
         const s = this._settings;
         this._indicators.configure({
             edge: s.get_string('edge'),
             offsetX: s.get_int('offset-x'),
             offsetY: s.get_int('offset-y'),
-            size: s.get_int('icon-size'),
+            size: s.get_int('logo-size'),
             spacing: s.get_int('spacing'),
             animate: s.get_boolean('animate-working'),
             positions: this._positions(),
         });
+        this._panel.setSize(s.get_int('logo-size'));
         let placement = {};
         try {
             placement = JSON.parse(s.get_string('panel-placement'));

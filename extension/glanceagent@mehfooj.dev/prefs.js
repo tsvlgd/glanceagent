@@ -108,7 +108,7 @@ export default class AiActivityMonitorPrefs extends ExtensionPreferences {
 
         spin(placeGroup, 'offset-x', 'Horizontal offset', 'Distance from the screen edge in pixels', 0, 400, 1);
         spin(placeGroup, 'offset-y', 'Vertical offset', 'Distance from the top of the work area in pixels', 0, 2000, 1);
-        spin(placeGroup, 'icon-size', 'Icon size', 'Size of the logo on the desktop in pixels. 0 is the same size as in the top bar', 0, 64, 1);
+        spin(placeGroup, 'logo-size', 'Icon size', 'In the top bar and on the desktop, in pixels. 0 fits the top bar, which never gets higher', 0, 64, 1);
         spin(placeGroup, 'spacing', 'Spacing', 'Gap between icons in pixels', 0, 40, 1);
         window.add(placement);
 

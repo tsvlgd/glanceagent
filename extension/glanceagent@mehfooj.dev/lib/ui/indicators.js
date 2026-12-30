@@ -11,7 +11,7 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {markFor, markedSession, motionFor} from '../core/attention.js';
-import {sizesFor, squareFor} from '../core/barsize.js';
+import {desktopLogoFor, squareFor} from '../core/barsize.js';
 import {State, STATE_LABEL} from '../core/model.js';
 import {cornerOf, isParked, placeOf, release} from '../core/roaming.js';
 import {fitInside, monitorAt} from '../core/screens.js';
@@ -33,7 +33,6 @@ function topOf(monitor) {
 
 const themeContext = () => St.ThemeContext.get_for_stage(global.stage);
 
-const SMALLEST_LOGO = 16;
 const DRAG_THRESHOLD = 6;
 const DOUBLE_CLICK_MS = 400;
 // Play mode (empty desktop): gentle drifting, bounces and greetings.
@@ -335,7 +334,7 @@ export class EdgeIndicators {
         };
         this._logo = this._square = 0;
         this._laterId = 0;
-        // The logo is as large as in the top bar.
+        // Without a size in the settings, the logo is as large as in the top bar.
         this._barId = Main.panel.connect('notify::height', () => this._soon());
         this._scaleId = themeContext().connect('notify::scale-factor', () => this._soon());
         this._monitorsId = Main.layoutManager.connect('monitors-changed', () => this.relayout());
@@ -350,11 +349,9 @@ export class EdgeIndicators {
         this.relayout();
     }
 
-    // size: of the logo in the settings; 0 is the size it has in the top bar.
     _syncSize() {
         const {scale_factor: scale} = themeContext();
-        const {size} = this._config;
-        this._logo = size ? Math.max(SMALLEST_LOGO, size) : sizesFor(Main.panel.height / scale).logo;
+        this._logo = desktopLogoFor(Main.panel.height / scale, this._config.size);
         this._square = squareFor(this._logo) * scale;
         for (const t of this._tiles.values())
             t.setSize(this._logo, this._square);
