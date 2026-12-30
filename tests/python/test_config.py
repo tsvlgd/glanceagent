@@ -56,11 +56,11 @@ class ConfigTests(unittest.TestCase):
         out = self.ok()
         for key in ET.parse(SOURCE).getroot().iter("key"):
             name = key.get("name")
-            if name == "icon-size":
-                self.assertNotIn(name, out)
+            if name in ("icon-size", "tile-positions", "panel-placement"):
+                self.assertNotRegex(out, rf"(?m)^{name} = ")
                 continue
             self.assertRegex(out, rf"(?m)^{name} = |also called {name}\)$")
-            self.assertIn(key.findtext("description"), out)
+            self.assertIn(f"    {key.findtext('summary')}. {key.findtext('description')}\n", out)
         self.assertIn("size = 0   (0 to 64, also called logo-size)", out)
         self.assertIn("edge = left   (left or right)", out)
         self.assertIn("fullscreen = on   (on or off, also called approvals-get-through)", out)

@@ -62,8 +62,8 @@ A change shows at once, without logging out. If the command is not found, write
 `~/.local/bin/glanceagent`.
 
 `glanceagent config` lists every setting with its value and what it does, so your
-coding agent can do this for you: just ask it. Prefer a window? Run
-`glanceagent settings`.
+coding agent can do this for you: just ask it. Prefer a window?
+`glanceagent settings` opens the same settings there. [More about it](docs/GUIDE.md)
 
 ## Something not working?
 
@@ -96,6 +96,7 @@ and paste the output.
 ## More
 
 [Install guide](docs/INSTALL.md) ·
+[Settings](docs/GUIDE.md) ·
 [How it works](docs/ARCHITECTURE.md) ·
 [Connect an agent](docs/ADAPTERS.md) ·
 [Contributing](CONTRIBUTING.md)

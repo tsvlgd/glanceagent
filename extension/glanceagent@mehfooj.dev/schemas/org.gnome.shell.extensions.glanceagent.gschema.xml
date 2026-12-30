@@ -8,19 +8,19 @@
       </choices>
       <default>'left'</default>
       <summary>Screen edge</summary>
-      <description>The screen edge where the desktop icons line up when they do not float.</description>
+      <description>Where the desktop icons line up when they do not float.</description>
     </key>
     <key name="offset-x" type="i">
       <range min="0" max="400"/>
       <default>12</default>
-      <summary>Horizontal offset</summary>
-      <description>Horizontal distance from the screen edge in pixels.</description>
+      <summary>Distance from the edge</summary>
+      <description>From the left or right edge of the screen, in pixels.</description>
     </key>
     <key name="offset-y" type="i">
       <range min="0" max="2000"/>
       <default>140</default>
-      <summary>Vertical offset</summary>
-      <description>Distance from the top of the work area in pixels.</description>
+      <summary>Distance from the top</summary>
+      <description>From the top of the screen below the bar, in pixels.</description>
     </key>
     <key name="icon-size" type="i">
       <range min="0" max="64"/>
@@ -32,65 +32,65 @@
       <range min="0" max="64"/>
       <default>0</default>
       <summary>Icon size</summary>
-      <description>Size of the icons in pixels, in the top bar and on the desktop. 0 fits the top bar, and 1 to 15 count as 16. The bar never gets higher: a size that does not fit shows on the desktop only.</description>
+      <description>In the top bar and on the desktop, in pixels. 0 fits the top bar, and the smallest is 16. The bar never gets higher: a larger icon shows on the desktop only.</description>
     </key>
     <key name="spacing" type="i">
       <range min="0" max="40"/>
       <default>10</default>
-      <summary>Icon spacing</summary>
-      <description>Gap between desktop icons in pixels.</description>
+      <summary>Space between icons</summary>
+      <description>Between the icons on the desktop, in pixels.</description>
     </key>
     <key name="animate-working" type="b">
       <default>true</default>
-      <summary>Animate working state</summary>
-      <description>Move the icon while an agent is working.</description>
+      <summary>Move while working</summary>
+      <description>The icon tilts gently while an agent works.</description>
     </key>
     <key name="notify-completed" type="b">
       <default>true</default>
-      <summary>Notify on completion</summary>
-      <description>Show a notification when a turn completes.</description>
+      <summary>Notify when an agent is done</summary>
+      <description>Show a notification when an agent has finished.</description>
     </key>
     <key name="notify-approval" type="b">
       <default>true</default>
-      <summary>Notify on approval needed</summary>
-      <description>Show a notification when an agent waits for approval.</description>
+      <summary>Notify when an agent needs you</summary>
+      <description>Show a notification when an agent waits for your approval or an answer.</description>
     </key>
     <key name="approvals-get-through" type="b">
       <default>true</default>
-      <summary>Always show approvals and questions</summary>
-      <description>Show approvals and questions over fullscreen windows and while Do Not Disturb is on, until they are answered.</description>
+      <summary>Show approvals and questions over fullscreen apps</summary>
+      <description>Also in Do Not Disturb, until you have answered.</description>
     </key>
     <key name="notify-error" type="b">
       <default>true</default>
-      <summary>Notify on error</summary>
+      <summary>Notify about errors</summary>
       <description>Show a notification when an agent reports an error.</description>
     </key>
     <key name="notify-terminated" type="b">
       <default>true</default>
-      <summary>Notify on termination</summary>
-      <description>Show a notification when an agent session terminates.</description>
+      <summary>Notify when an agent stops unexpectedly</summary>
+      <description>Show a notification when a session ends in the middle of its work.</description>
     </key>
     <key name="min-turn-seconds" type="i">
       <range min="0" max="3600"/>
       <default>15</default>
-      <summary>Minimum turn length</summary>
-      <description>Completion notification only for turns at least this many seconds long.</description>
+      <summary>Only notify about longer work</summary>
+      <description>When an agent worked for less than this many seconds, you get no notification that it is done.</description>
     </key>
     <key name="completed-hold-seconds" type="i">
       <range min="30" max="86400"/>
       <default>180</default>
-      <summary>Completed state hold time</summary>
-      <description>How long a completed or error state stays before reverting to idle.</description>
+      <summary>How long a result stays</summary>
+      <description>The longest time the icon shows that an agent is done or failed, in seconds.</description>
     </key>
     <key name="show-prompt-text" type="b">
       <default>true</default>
-      <summary>Show prompt text</summary>
-      <description>Show prompt previews in the activity preview. Disable for privacy.</description>
+      <summary>Show what you asked</summary>
+      <description>The card shows the start of your prompt. Turn it off for privacy.</description>
     </key>
     <key name="terminal-command" type="s">
       <default>'gnome-terminal --working-directory=%d'</default>
       <summary>Terminal command</summary>
-      <description>Command used to open a terminal. %d is replaced by the session directory.</description>
+      <description>Opens a terminal when there is none to go to. %d becomes the folder of the session.</description>
     </key>
     <key name="show-on" type="s">
       <choices>
@@ -98,13 +98,13 @@
         <choice value="always"/>
       </choices>
       <default>'desktop'</default>
-      <summary>Where the desktop icons are visible</summary>
-      <description>desktop: on the desktop layer of the current workspace, hidden where an application window covers them. always: on top of every application.</description>
+      <summary>Where the desktop icons show</summary>
+      <description>Desktop: hidden under windows. Always: on top of every app.</description>
     </key>
     <key name="hide-idle" type="b">
       <default>true</default>
-      <summary>Hide idle sessions</summary>
-      <description>Show an icon only while a session is working, waiting, recently completed or failed.</description>
+      <summary>Hide idle agents</summary>
+      <description>Show an icon only while its agent is busy, waits for you or just finished.</description>
     </key>
     <key name="tile-positions" type="s">
       <default>'{}'</default>
@@ -113,13 +113,13 @@
     </key>
     <key name="panel-indicators" type="b">
       <default>true</default>
-      <summary>Show icons in the top bar</summary>
-      <description>Icons after the workspace indicator, visible from every window.</description>
+      <summary>Icons in the top bar</summary>
+      <description>You see them from every window.</description>
     </key>
     <key name="desktop-tiles" type="b">
       <default>true</default>
-      <summary>Show icons on the desktop</summary>
-      <description>Draggable icons on the desktop layer, hidden under application windows.</description>
+      <summary>Icons on the desktop</summary>
+      <description>You can drag them anywhere.</description>
     </key>
     <key name="panel-placement" type="s">
       <default>'{}'</default>
@@ -129,7 +129,7 @@
     <key name="desktop-play" type="b">
       <default>true</default>
       <summary>Float on the empty desktop</summary>
-      <description>When no application window is open on the workspace, desktop icons drift around, bounce off each other and say hi.</description>
+      <description>When no window is open, the desktop icons drift around, bounce off each other and say hi.</description>
     </key>
   </schema>
 </schemalist>

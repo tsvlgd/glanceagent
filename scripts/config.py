@@ -8,7 +8,7 @@
   glanceagent settings                     open the settings window
 
 Names, limits and descriptions come from the installed extension, so this list
-always fits it. A wrong name or value changes nothing and exits with status 2.
+always fits it and says the same as the settings window. A wrong name or value changes nothing and exits with status 2.
 Stdlib only. AIMON_SCHEMA_DIR replaces the folder of the installed settings in tests.
 """
 import ast
@@ -30,6 +30,8 @@ SHORT = {
     "fullscreen": "approvals-get-through", "notify-done": "notify-completed", "notify-error": "notify-error",
 }
 RENAMED = {"icon-size": "logo-size"}  # still in the schema, only to carry its value over
+# Saved when an icon is dropped. They can be read and reset, but are not for the list.
+PLACES = ("tile-positions", "panel-placement")
 ON, OFF = ("on", "true", "yes"), ("off", "false", "no")
 
 
@@ -45,7 +47,7 @@ class Setting:
     def __init__(self, element):
         self.key = element.get("name")
         self.type = element.get("type")
-        self.about = " ".join(element.findtext("description", "").split())
+        self.title, self.about = (" ".join(element.findtext(tag, "").split()) for tag in ("summary", "description"))
         limits = element.find("range")
         self.limits = (int(limits.get("min")), int(limits.get("max"))) if limits is not None else None
         self.choices = [c.get("value") for c in element.iterfind("choices/choice")]
@@ -139,12 +141,18 @@ def find(settings, name):
     raise Wrong(f"There is no setting called {name!r}. See them all: {COMMAND} config")
 
 
+def listed(settings):
+    return [s for s in settings.values() if s.key not in PLACES]
+
+
 def show_all(folder, settings):
     print(f"Change one: {COMMAND} config set <name> <value>. It shows at once.\n")
-    for s in settings.values():
+    for s in listed(settings):
         also = f", also called {s.key}" if s.name != s.key else ""
         print(f"{s.name} = {s.show(gsettings(folder, 'get', SCHEMA, s.key))}   ({s.allowed}{also})")
-        print(f"    {s.about}")
+        print(f"    {s.title}. {s.about}")
+    print("\nIcons you moved go back with: "
+          f"{COMMAND} config reset {PLACES[0]} (desktop), {COMMAND} config reset {PLACES[1]} (top bar)")
 
 
 def config(args):
