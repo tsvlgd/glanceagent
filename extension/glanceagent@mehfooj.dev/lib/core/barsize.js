@@ -6,12 +6,12 @@
 //   capsule  the logo on a white plate, then the sign, in a solid capsule
 //
 // Both can have the number of sessions at the end. The work motion and the hop
-// go up by STEP and HOP, and still leave a pixel free at the top.
+// go up by step and hop, 3 pixels where there is room and 2 otherwise, and still
+// leave a pixel free at the top. A logo of 30 in a bar of 40 would leave only 2,
+// which is hard to see.
 
-export const STEP = 2;
-export const HOP = 2;
-
-const LARGEST = 30, SMALLEST = 10;
+const LARGEST = 28, SMALLEST = 10;
+const HIGHEST = 3;
 const TOP = 3, DOT_GAP = 1, DOT = 4, BOTTOM = 2;
 const AROUND = TOP + DOT_GAP + DOT + BOTTOM;
 // White around the logo, and colour around its plate.
@@ -24,12 +24,13 @@ export function sizesFor(barHeight) {
     const logo = Math.max(SMALLEST, Math.min(LARGEST, even(bar - AROUND)));
     const top = TOP + Math.max(0, Math.floor((bar - logo - AROUND) / 2));
     const capsule = logo + 2 * RING;
+    const capsuleTop = Math.max(0, Math.floor((bar - capsule) / 2));
     return {
-        bar, logo, top, capsule,
+        bar, logo, top, capsule, capsuleTop,
+        step: Math.min(HIGHEST, top - 1), hop: Math.min(HIGHEST, capsuleTop - 1),
         dot: DOT, dotTop: top + logo + DOT_GAP,
-        capsuleTop: Math.max(0, Math.floor((bar - capsule) / 2)),
         plate: logo, plateLogo: logo - 2 * RING,
-        sign: even(capsule * 0.55), signGap: Math.round(capsule * 0.18), end: Math.round(capsule * 0.26),
+        sign: 2 * Math.round(capsule * 0.275), signGap: Math.round(capsule * 0.18), end: Math.round(capsule * 0.26),
         number: Math.round(logo * 0.44), numberGap: Math.round(logo * 0.12),
     };
 }

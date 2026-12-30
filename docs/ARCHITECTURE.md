@@ -147,8 +147,8 @@ title names the project folder. Switching to that tab or window later also
 counts as seeing it and withdraws its notification. Every unsure case notifies.
 
 The top bar icon takes its sizes from the real height of the bar (the pure
-`lib/core/barsize.js`): the logo is 10 pixels less than the bar, 30 at most, and a
-hop never leaves it. The capsule opens in 160 ms, in whole pixels, on one timeline
+`lib/core/barsize.js`): the logo is 10 pixels less than the bar, 28 at most, and
+neither a step nor a hop leaves it. The capsule opens in 160 ms, in whole pixels, on one timeline
 that runs once. When an icon stands beside the clock, as much empty room is added
 on the other side of the clock, so the clock keeps its place.
 
