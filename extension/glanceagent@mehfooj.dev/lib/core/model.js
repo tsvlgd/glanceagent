@@ -230,6 +230,8 @@ function resolvePending(s, event, ts) {
         s.waitingKind = null;
         s.detail = s.activeTools > 0 ? 'Working' : 'Generating response';
     } else {
+        // Dismiss was about the one that is answered now.
+        s.dismissed = false;
         s.waitingKind = left[0].kind;
         s.detail = left[0].detail;
     }
@@ -408,8 +410,10 @@ export function reduceSession(prev, event) {
         setState(s, State.WAITING, event.ts);
         s.waitingKind = event.kind === Kind.PERMISSION ? 'approval' : 'input';
         s.detail = event.detail || (s.waitingKind === 'approval' ? 'Approval required' : 'Waiting for input');
-        // A further question is news, even if the user has seen the first one.
-        if (!s.pending[pendingKey(event)]) {
+        // A further question is news, even if the user has seen the first one. One
+        // without a name after Dismiss is a further one too: the answer to the
+        // first may never have been reported.
+        if (!s.pending[pendingKey(event)] || (s.dismissed && !event.request)) {
             s.acknowledged = false;
             s.dismissed = false;
             s.since = event.ts;

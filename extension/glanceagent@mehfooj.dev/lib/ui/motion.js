@@ -72,7 +72,10 @@ function startStepping(motion) {
                     logError(e, 'GlanceAgent: an icon stopped moving');
                 }
             }
-            return GLib.SOURCE_CONTINUE;
+            if (stepping.size)
+                return GLib.SOURCE_CONTINUE;
+            stepTimer = 0;
+            return GLib.SOURCE_REMOVE;
         });
     }
     stepping.add(motion);

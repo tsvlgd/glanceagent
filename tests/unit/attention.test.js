@@ -217,6 +217,25 @@ test('dismiss takes the sign of an open question away, and the next one brings i
     }
 });
 
+test('no approval gets lost after a dismissed one', () => {
+    // The answer to the first was never reported, and neither has a name.
+    const s = signs();
+    s.at('permission', 100);
+    s.st.dismiss(KEY);
+    assert.equal(s.mark(101), null);
+    s.at('permission', 200);
+    assert.equal(s.mark(200), 'approval');
+    assert.equal(s.group().acknowledged, false);
+    assert.equal(motionFor(s.group()), 'ask');
+    // Two are open and the user dismisses: the other one still needs an answer.
+    const two = signs();
+    two.at('permission', 100, {request: 'a'});
+    two.at('permission', 101, {request: 'b', agent: 'helper'});
+    two.st.dismiss(KEY);
+    two.at('permission_resolved', 102, {request: 'b', agent: 'helper'});
+    assert.equal(two.mark(102), 'approval');
+});
+
 test('the sign of a seen approval goes when it is answered, cancelled or the session ends', () => {
     for (const kind of ['permission_resolved', 'tool_end', 'turn_interrupted', 'prompt', 'session_end']) {
         const s = signs();

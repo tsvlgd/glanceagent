@@ -595,7 +595,7 @@ def frames_a_second():
     return rates
 
 rates = frames_a_second()
-check("O working: icon and tile share a few frames a second", 3 < max(rates) and min(rates) < 10, rates)
+check("O working: icon and tile share a few frames a second", 3 < sorted(rates)[-2] and min(rates) < 10, rates)
 def no_steps():
     return at_rest() and wait_for(lambda st: not st["stepping"] and not tile(st)["moving"] and offsets() == (0, 0))
 def both_step():
